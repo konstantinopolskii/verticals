@@ -9,7 +9,9 @@ JSON, the copy the MCP spec asks a tool to send for clients that read only text.
 reads `structured_content` hands its model one or the other, never both (Claude Code gives the
 model the structured object and leaves the text blocks out), so S-48's 128KB budget, measured on
 `structured_content`, is still the most any model reads; only the wire carries it twice.
-`outline`'s line is its markdown, the whole answer; its evidence map is the JSON block.
+`outline`'s line is its markdown, the whole answer. The structured object carries the markdown
+too, as `outline`, because a client that reads the structured object reads nothing else; the JSON
+block leaves it out, so a client that reads only text reads the outline once.
 
 Card vs detail, matching `api/schemas.py::goal_to_card()` / `goal_to_detail()` field for field
 (§10-D9, S-33: "No card in the response carries `body`; each carries `body_chars`"). A card
@@ -134,10 +136,13 @@ def board_dict(b: Board) -> dict[str, Any]:
     }
 
 
-def ok(text: str, structured: dict[str, Any]) -> types.CallToolResult:
+def ok(text: str, structured: dict[str, Any], *, text_as: str | None = None) -> types.CallToolResult:
+    # `text_as`: the text is the answer itself (`outline`'s markdown), so the structured object carries it too, first,
+    # under that name; the JSON block after the text leaves it out.
+    whole = structured if text_as is None else {text_as: text, **structured}
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=text), types.TextContent(type="text", text=json_text(structured))],
-        structured_content=structured,
+        structured_content=whole,
         is_error=False,
     )
 
