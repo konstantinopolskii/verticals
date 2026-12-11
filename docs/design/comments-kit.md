@@ -1,0 +1,67 @@
+# Comments on the comment kit
+
+The board's comments run on the comment kit: one file of plain JavaScript, made and released outside this repository and
+used on its author's pages too. The kit draws itself in a shadow root over the page, marks the words a comment is about, and
+talks to the server by itself. Its copy lives in `web/src/vendor/kk-comments.js`.
+
+## Behaviour
+
+- A goal's notes and a document's text take comments. Select words and the comment's field opens; a comment on the whole
+  goal is «Comment» in the goal's ⋮ menu (key M), and «+» in the list for a goal or a document.
+- «N comments» in the open goal's facts line, and the count above the field for a document, open the list of comments.
+  The list lies over the board, which does not move under it. A comment in the list shows its first lines; its thread
+  shows all of it.
+- In a thread: reply, quick answers, edit or delete your own words, resolve («Done») and reopen.
+- One black field. The board's field flies right to become the comment's field; after a comment it stays on the right
+  as the kit's round button, and the next comment is written there. It flies home when the board needs it again: a letter
+  typed on the board, ⌘K, a press where it stood, or the goal or document closing. A comment let go before one was left
+  sends it home at once. On a phone it does not fly: the comment's field takes its place at the bottom while it is written.
+- A call: the handset in the comment's field. Select places and talk; the words appear as you speak, and each place keeps
+  its record. Shown only when the server has a recogniser (below). The Mac app asks for the microphone once.
+- Agents read and answer through MCP (`comments`, `comment_add`, `comment_resolve`): their notes show in the threads, signed
+  with the agent's name (Claude, Codex) or «Agent» for notes from before the names. The person's comments and their edits
+  and deletions reach the agent the same way. The comments made before the kit are the same rows: nothing is moved, and
+  they count as read.
+- What is typed in a comment stays in it: the board's keys, ⌘Z included, and a press inside the kit never act on the board.
+
+## Server
+
+`verticals/api/routes_kit.py`, under the API's usual token:
+
+- `GET /api/kit/comments?page=goal/<id>|doc/<id>`: the target's comments in the kit's flat shape; `POST /api/kit/comments`
+  makes a thread or a reply; `POST /api/kit/comments/{id}/done|reopen|edit|delete`. Deleting keeps the row (`deleted_at`),
+  and every reader leaves it out.
+- `POST /api/kit/voice` takes a record and makes its comment; the words are put in when the recogniser answers.
+  `POST /api/kit/voice/live` reads one phrase of a call. `GET /api/kit/voice/{id}` plays a record back.
+
+## A recogniser of your own
+
+Voice is off until the server knows a recogniser: an address and a key, read at run time from `VERTICALS_STT_URL` and
+`VERTICALS_STT_KEY`, or from the file `stt.env` in the server's data folder (`VERTICALS_DATA_DIR`; the desktop app's and
+`tools/local.py`'s own state folder), lines of `NAME=value`. Nothing of it is in this repository, a log or a page: each
+person runs their own.
+
+The recogniser is one HTTP call: `POST <address>?lang=ru|en|auto` with `Authorization: Bearer <key>`, the record as the
+body (`audio/wav`, `audio/webm`, `audio/mp4` or `audio/ogg`, at most 10 MB), answered with `200 {"text": "…"}`. While it
+wakes it may answer `503` with `Retry-After` in seconds; the server asks again. `tools/voice-recogniser/` holds two ready
+ones:
+
+- `worker.js`: on your own Cloudflare account, Whisper on Workers AI. See its header for `wrangler deploy` and the key.
+- `local.py`: on your own computer, Whisper through `faster-whisper`. See its header.
+
+## Updating the kit
+
+```sh
+python3 tools/kit_sync.py <path to the released kk-comments.js>
+```
+
+It copies the release with every comment taken out (the release's comments are in its author's words, with names and
+dates), checks that the copy still parses, and stamps its version and release in the first line. Then a pull request, as
+for any change. Never edit the copy by hand: the next sync replaces it. `tests/static/test_kit_copy.py` holds the copy to
+this.
+
+## Done when
+
+UI tests at laptop and phone widths: a comment on selected words and on the whole goal, a reply, the count opening the
+list, keys typed in a comment staying in it, the field going right and home; before and after pictures; a check in a
+desktop build.

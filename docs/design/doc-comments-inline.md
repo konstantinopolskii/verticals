@@ -1,5 +1,9 @@
 # Comments in a document's text
 
+Since December 2026 the comments themselves run on the comment kit ([comments-kit.md](comments-kit.md)): the Comment
+button, the card over the words and the list below are the kit's now. The pills above the field and Check again stay as
+written here.
+
 ## Behaviour
 
 - A comment sits on the words it is about: the words are marked, and the comment opens right over them, like a popover. The comments column on the window's right edge goes.
