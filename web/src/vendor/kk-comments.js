@@ -1,4 +1,4 @@
-/* kk-comments 2.0.0, release baf35405243c2cd4: the comment kit, copied by tools/kit_sync.py with its comments taken out.
+/* kk-comments 2.0.0, release 7b9fed0f855456e3: the comment kit, copied by tools/kit_sync.py with its comments taken out.
    Part of Vertical, GNU AGPL v3 (see LICENSE). Never edit this copy: the next sync replaces it. */
 (() => {
   'use strict';
@@ -293,7 +293,7 @@ svg { display: block; flex: none; }
 .thread.in-list:not(.on) .mt:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 
 .root.dock-off .dock { display: none; }
-.root.dock-off .panel > .head { display: flex; }
+.root.dock-off.listing .dock { display: flex; }
 
 .card.corner > .foot.bf, .sheet > .foot.bf, .panel .body > .thread.in-list:is(.on, .folding) > .reply.bf { position: relative; padding: 14px 64px 14px 16px; }
 .foot.bf > .answers, .reply.bf > .answers { position: static; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 -48px 12px 0; }
@@ -2880,7 +2880,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const head = h('div', { class: 'head' }, more, plus);
     const phone = isPhone();
 
-    const inDock = !phone && !root.classList.contains('dock-off');
+    const inDock = !phone;
     if (inDock) { dock.insertBefore(more, listBtn); turnDock(true); }
     listMore = more;
     seenList = seen.all; markSeen(null);
