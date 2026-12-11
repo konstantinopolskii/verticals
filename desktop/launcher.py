@@ -125,7 +125,10 @@ def environment(cfg):
                VERTICALS_BIND=f"127.0.0.1:{API_PORT}", VERTICALS_MCP_BIND=f"127.0.0.1:{MCP_PORT}",
                VERTICALS_POOL_MIN="1", VERTICALS_POOL_MAX="4", VERTICALS_LOG_LEVEL="warning",
                # The Sources timer also asks Claude Code which of its MCP servers answer (docs/design/sources.md).
-               VERTICALS_CONNECTIONS="claude", **host.SERVICE_ENV)
+               VERTICALS_CONNECTIONS="claude",
+               # Voice comments keep their records in STATE/voice, and find the recogniser's address and key in
+               # STATE/stt.env (verticals/voice/); no environment variable carries them past the filter above.
+               VERTICALS_DATA_DIR=str(STATE), **host.SERVICE_ENV)
     if BUNDLED_PATH:
         # Code is precompiled and signed inside the bundle: never write .pyc into it.
         env.update(PYTHONPATH=BUNDLED_PATH, PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")

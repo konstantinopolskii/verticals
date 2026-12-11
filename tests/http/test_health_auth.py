@@ -72,6 +72,17 @@ EXPECTED_OPERATIONS = {
     # Sources (docs/design/sources.md): the list the Inbox draws and the owner's Approve of a check.
     ("GET", "/api/sources"),
     ("POST", "/api/sources/{id}/approve"),
+    # The comment kit (`routes_kit.py`): the widget's own addresses for comments and voice records.
+    ("GET", "/api/kit/comments"),
+    ("POST", "/api/kit/comments"),
+    ("POST", "/api/kit/comments/{id}/done"),
+    ("POST", "/api/kit/comments/{id}/reopen"),
+    ("POST", "/api/kit/comments/{id}/edit"),
+    ("POST", "/api/kit/comments/{id}/delete"),
+    ("GET", "/api/kit/voice"),
+    ("POST", "/api/kit/voice"),
+    ("POST", "/api/kit/voice/live"),
+    ("GET", "/api/kit/voice/{voice_id}"),
 }
 
 # J7's negative space: none of these ever appear in a path string, in either direction of the

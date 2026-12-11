@@ -62,7 +62,9 @@ def environment(settings):
                VERTICALS_TOKEN=settings['token'], VERTICALS_OWNER='local',
                VERTICALS_BIND='127.0.0.1:8099', VERTICALS_POOL_MIN='1', VERTICALS_POOL_MAX='4',
                VITE_VERTICALS_TOKEN=settings['token'], VITE_ENABLE_DEV_TUNING='0',
-               VITE_API_PROXY_TARGET='http://127.0.0.1:8099')
+               VITE_API_PROXY_TARGET='http://127.0.0.1:8099',
+               # Voice comments: records in .local-verticals/voice, the recogniser in .local-verticals/stt.env.
+               VERTICALS_DATA_DIR=str(STATE))
     env.update(host.SERVICE_ENV)
     return env
 
