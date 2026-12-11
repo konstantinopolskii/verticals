@@ -1,4 +1,4 @@
-"""The comment kit's copy in `web/public/kk-comments.js` is code only (docs/design/comments-kit.md).
+"""The comment kit's copy in `web/src/vendor/kk-comments.js` is code only (docs/design/comments-kit.md).
 
 The kit is released outside this repository with comments written in its maker's words, names and dates; the copy here
 is made by `tools/kit_sync.py`, which takes every comment out. These tests hold the copy to that: one header line of
@@ -12,7 +12,7 @@ import re
 
 from tests.static.conftest import REPO_ROOT
 
-COPY = REPO_ROOT / "web" / "public" / "kk-comments.js"
+COPY = REPO_ROOT / "web" / "src" / "vendor" / "kk-comments.js"
 HEADER = re.compile(r"\A/\* kk-comments [\w.-]+, release [0-9a-f]{16}: .*?\*/\n", re.S)
 
 
@@ -26,7 +26,7 @@ def _sync():
 
 def test_the_copy_starts_with_our_header() -> None:
     text = COPY.read_text(encoding="utf-8")
-    assert HEADER.match(text), "web/public/kk-comments.js must be made by tools/kit_sync.py (its header is missing)"
+    assert HEADER.match(text), "web/src/vendor/kk-comments.js must be made by tools/kit_sync.py (its header is missing)"
 
 
 def test_the_copy_has_no_comments_left() -> None:

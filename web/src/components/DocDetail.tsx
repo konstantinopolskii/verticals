@@ -5,16 +5,15 @@
    stands for the path and actions row; links there open beside it. */
 import { keyboardHelpOpen } from '../lib/keyboard'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from '../reactivity'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from '../reactivity'
 import { KChip } from '../kit'
 import { AppIcon } from './AppIcon'
-import { DocCommentCard } from './DocCommentCard'
 import { DocDeleteButton } from './DocDeleteButton'
 import { store } from '../store'
 import { openWindow } from '../lib/windows'
 import type { DocDetail as DocDetailWire } from '../lib/api'
 import { internalLinkOf, renderBodyElement, serializeBodyElement, type InternalLink } from '../lib/bodyMarkdown'
-import { useCommentAnchoring } from '../lib/commentAnchoring'
+import { claimComments, kitActedOnThisInput } from '../lib/commentKit'
 import { clearRewritten, lightRewritten, rewritten } from '../lib/docChanges'
 import { onBeforeQuit } from '../lib/beforeQuit'
 import {
@@ -24,9 +23,8 @@ import {
   normalizeBodyInput,
   resetBodyHistory,
 } from '../lib/bodyTextarea'
-import { bindRef, fallthrough, sx, valueOf } from '../bind'
+import { bindRef, fallthrough, valueOf } from '../bind'
 import { tracked } from '../tracked'
-import { Teleport } from '../Teleport'
 import { listen, useSetup, withDefaults } from '../setup'
 import './docDetail.css'
 
@@ -52,26 +50,10 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
     /** The save on its way to the API, if any: "Check again" waits for it (lib/checkAgain.ts, `flushPending`). */
     let bodySaving: Promise<void> | null = null
 
-    // A document's comments stand on their words and open over them (`inline`): DocCommentCard.
-    const anchoring = useCommentAnchoring({
-      bodyEl,
-      editing: editingBody,
-      targetType: 'doc',
-      targetId: () => props.doc.id,
-      inline: true,
-    })
-
-    /** A comment is open on its words, or being written on them. */
-    const cardOpen = computed(() => {
-      const c = store.state.comments
-      return c.targetType === 'doc' && c.targetId === props.doc.id && (c.cardId !== null || c.pendingAnchor !== null)
-    })
-
     function paintBody(): void {
       void nextTick(() => {
         if (bodyEl.value && !editingBody.value) {
           renderBodyElement(bodyEl.value, props.doc.body)
-          anchoring.paintHighlights()
           // What an agent rewrote is lit until you write in the document (lib/checkAgain.ts, lib/docChanges.ts).
           const lit = rewritten[props.doc.id]
           if (lit) lightRewritten(bodyEl.value, lit.before)
@@ -110,11 +92,9 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
 
     function startBodyEdit(): void {
       editingBody.value = true
-      anchoring.clearForEdit()
-      // Writing puts the light out, and a comment open on words that are about to be written over closes.
+      // Writing puts the light out.
       if (bodyEl.value) clearRewritten(bodyEl.value)
       delete rewritten[props.doc.id]
-      store.closeCard()
       void nextTick(() => {
         if (!bodyEl.value) return
         resetBodyHistory(bodyEl.value)
@@ -123,7 +103,8 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
     }
 
     function onBodyClick(event: MouseEvent): void {
-      if (anchoring.onBodyClick(event)) return
+      // Words with a comment open it instead of starting an edit: the kit took this click first.
+      if (kitActedOnThisInput()) return
       const link = (event.target as HTMLElement).closest('a')
       if (link && !editingBody.value) {
         const internal = internalLinkOf(link)
@@ -135,8 +116,10 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
         return
       }
       if (link) event.preventDefault()
-      // A click that just produced a comment selection is a drag to select, not a click that places the caret.
-      if (!editingBody.value && !anchoring.pendingSelection.value) startBodyEdit()
+      // A click that leaves words selected is a drag to select them, for a comment, not a click that places the caret.
+      const selected = window.getSelection()
+      const selecting = !!selected && !selected.isCollapsed && !!bodyEl.value?.contains(selected.anchorNode)
+      if (!editingBody.value && !selecting) startBodyEdit()
     }
 
     function onBodyInput(event: InputEvent): void {
@@ -149,25 +132,15 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
       if (!editingBody.value) return
       void flushBodySave()
       editingBody.value = false
-      // Keep freshly edited words in place while their comment opens and the save is still in flight.
-      if (anchoring.pendingSelection.value) anchoring.paintHighlights()
-      else paintBody()
-    }
-
-    function commentOnSelection(): void {
-      finishBodyEdit()
-      anchoring.commitSelectionToComment()
+      paintBody()
     }
 
     onBeforeUnmount(onBeforeQuit(flushBodySave))
     onBeforeUnmount(() => void flushBodySave())
 
-    // One instance is one document's whole lifetime: load on mount, close on unmount.
-    onMounted(() => void store.loadCommentsFor('doc', props.doc.id))
-    onBeforeUnmount(() => {
-      store.closeCommentsPanel()
-      delete rewritten[props.doc.id]
-    })
+    // One instance is one document's whole lifetime: its comments go on with it and off with it (lib/commentKit.ts).
+    onBeforeUnmount(claimComments(`doc/${props.doc.id}`, `[data-comment-scope="doc/${props.doc.id}"]`))
+    onBeforeUnmount(() => { delete rewritten[props.doc.id] })
 
     // An agent's rewrite (Check again, lib/checkAgain.ts) arrives as a newer copy of the document: the next save builds
     // on it, unless words of yours are still waiting out their debounce.
@@ -271,7 +244,7 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
     watch(() => [props.doc.body, props.doc.title], () => { if (!editingBody.value) paintBody() })
 
     return {
-      rootEl, bodyEl, editingBody, anchoring, cardOpen, onBodyClick, finishBodyEdit, commentOnSelection,
+      rootEl, bodyEl, editingBody, onBodyClick, finishBodyEdit,
       editingTitle, titleDraft, titleInputEl, startTitleEdit, commitTitle, cancelTitleEdit,
       editingPath, pathDraft, pathInputEl, startPathEdit, commitPath, cancelPathEdit, onLinkedGoalClick,
     }
@@ -312,8 +285,6 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
     }
   }
 
-  const pendingSelection = s.anchoring.pendingSelection.value
-  const selectionAt = s.anchoring.selectionButtonPos.value
   return (
     <div {...fallthrough({ ref: bindRef(s.rootEl), className: 'doc-detail', 'data-role': 'doc-detail' }, attrs)}>
       {!inWindow ? (
@@ -363,11 +334,12 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
         />
       )}
 
-      {/* is-selectable: the app's global user-select:none, opted out of for selection-to-comment. */}
+      {/* is-selectable: the app's global user-select:none, opted out of so words can be selected for a comment. */}
       <div
         ref={bindRef(s.bodyEl)}
         className="goal-detail__body doc-detail__body is-selectable"
         data-role="doc-body"
+        data-comment-scope={`doc/${doc.id}`}
         data-placeholder="Write…"
         data-hide-title={doc.title ?? undefined}
         tabIndex={0}
@@ -383,25 +355,7 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
           if (event.target !== event.currentTarget) return
           if (!keyboardHelpOpen.value) s.finishBodyEdit()
         }}
-        onMouseDown={() => s.anchoring.onBodyMouseDown()}
-        onMouseUp={() => s.anchoring.onBodyMouseUp()}
       ></div>
-      {/* A comment on its words, or the field to write one in, stands under them. */}
-      {s.cardOpen.value && s.rootEl.value && s.bodyEl.value ? (
-        <DocCommentCard host={s.rootEl.value} body={s.bodyEl.value} paints={s.anchoring.paints.value} />
-      ) : null}
-      {pendingSelection ? (
-        <Teleport to="body">
-          <button
-            type="button"
-            className="goal-detail__comment-selection doc-detail__comment-selection"
-            data-cap="comment-selection"
-            style={sx({ left: `${selectionAt.x}px`, top: `${selectionAt.y}px` })}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={s.commentOnSelection}
-          >Comment</button>
-        </Teleport>
-      ) : null}
 
       {doc.linked_goals.length ? (
         <div className="chip-wrap doc-detail__links" data-role="doc-linked-goals">

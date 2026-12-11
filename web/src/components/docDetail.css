@@ -75,21 +75,11 @@
   min-height: 200px;
   flex: 1 0 auto;
 }
-.goal-detail__comment-selection.doc-detail__comment-selection {
-  z-index: 300;
-  transform: translate(-50%, 10px);
-}
 .doc-detail__links {
   padding-top: var(--space-2);
   border-top: 0.5px solid var(--color-border-strong);
 }
 
-/* Comments on their words (docs/design/doc-comments-inline.md). An open comment's words are tinted in the colour the pill
-   above the field wears for them; while its card is open they are tinted more. A resolved comment keeps its mark, so the
-   list can still go to its words, but they read as plain text. */
-.doc-detail__body mark.comment-highlight[data-resolved] { background: transparent; cursor: inherit; }
-.doc-detail__body mark.comment-highlight.is-active { background: color-mix(in srgb, var(--color-goal-yellow, #ecce32) 55%, transparent); }
-.doc-detail__body mark.comment-highlight[data-resolved].is-active { background: color-mix(in srgb, var(--color-goal-yellow, #ecce32) 30%, transparent); }
 /* What an agent rewrote: the colour of a goal's green, as the comments' is its yellow. It comes in over a moment, so the
    change is seen, and stays until you write in the document. */
 .doc-detail__body mark.doc-rewritten {

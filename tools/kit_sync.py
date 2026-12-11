@@ -4,7 +4,7 @@ The board's comments run on the comment kit, one file of plain JavaScript made a
 (docs/design/comments-kit.md). Its released file is full of comments in its maker's words, with names and dates; none
 of them belong in a public repository, so this command copies only the code: every JavaScript comment, and every CSS
 comment inside the kit's stylesheet strings, is taken out, nothing else is changed. The copy lands in
-`web/public/kk-comments.js` with a short header saying which release it is, and is checked to still parse.
+`web/src/vendor/kk-comments.js` with a short header saying which release it is, and is checked to still parse.
 
 Updating the kit is this one command, then the usual pull request and release. Never edit the copy by hand: the next
 sync replaces it.
@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "web" / "public" / "kk-comments.js"
+OUT = ROOT / "web" / "src" / "vendor" / "kk-comments.js"
 
 # Keywords after which a `/` starts a regular expression rather than a division.
 _REGEX_AFTER_WORDS = {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else",
@@ -135,7 +135,7 @@ def strip_comments(src: str) -> tuple[str, int, int]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("kit", help="the released kk-comments.js")
-    ap.add_argument("--check", action="store_true", help="only say whether web/public/kk-comments.js is this release")
+    ap.add_argument("--check", action="store_true", help="only say whether web/src/vendor/kk-comments.js is this release")
     args = ap.parse_args()
     src_path = Path(args.kit).expanduser()
     src = src_path.read_text(encoding="utf-8")
@@ -147,7 +147,7 @@ def main() -> int:
     result = header + code
     if args.check:
         same = OUT.is_file() and OUT.read_text(encoding="utf-8") == result
-        print(f"web/public/kk-comments.js {'is' if same else 'is not'} release {digest}")
+        print(f"web/src/vendor/kk-comments.js {'is' if same else 'is not'} release {digest}")
         return 0 if same else 1
     for bad in ("</script", "<!--"):
         if bad in result.lower():
@@ -163,7 +163,7 @@ def main() -> int:
         if done.returncode != 0:
             sys.exit(f"kit_sync: the stripped kit does not parse:\n{done.stderr}")
     OUT.write_text(result, encoding="utf-8")
-    print(f"kit_sync: kk-comments {version} (release {digest}) -> web/public/kk-comments.js; "
+    print(f"kit_sync: kk-comments {version} (release {digest}) -> web/src/vendor/kk-comments.js; "
           f"{js_removed} JavaScript and {css_removed} CSS comments taken out, {len(src)} -> {len(result)} characters"
           + ("" if node else "; node not found, not parse-checked"))
     return 0

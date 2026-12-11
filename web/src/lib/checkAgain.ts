@@ -15,6 +15,7 @@ import { flushPending } from './beforeQuit'
 import { commandFilter } from './commandFilter'
 import { rewritten } from './docChanges'
 import { frontDocId, unansweredThreads } from './docComments'
+import { commentKit, reloadComments } from './commentKit'
 import { MORNING_FOLDER, MORNING_TITLE } from './morning'
 import { windows } from './windows'
 import { store } from '../store'
@@ -159,9 +160,5 @@ async function readAgain(id: string, base: number, touched: boolean): Promise<vo
     // The document or its history could not be read: it stays as it is, and the next look reads it again.
   }
   // Its replies in the comments, and the ones it resolved: what it answered stops counting.
-  try {
-    if (store.state.comments.targetType === 'doc' && store.state.comments.targetId === id) await store.loadCommentsFor('doc', id)
-  } catch {
-    // The comments stay as they were.
-  }
+  if (commentKit.target === `doc/${id}`) reloadComments()
 }
