@@ -250,17 +250,37 @@ class CommentAnchor:
 
 
 @dataclass(frozen=True)
+class CommentVoice:
+    """A message's voice record (`021_comment_kit.sql`): the id its file is kept under, its
+    Content-Type, its length in seconds, and how far its words are — `'pending'`, then `'done'`
+    (the words are the message's body), `'empty'` or `'failed'`."""
+
+    id: str
+    type: str
+    dur: float
+    state: str
+
+
+@dataclass(frozen=True)
 class CommentMessage:
     """One `comment_messages` row. `author` is `'human'` or `'agent'`, stamped by the transport
     that wrote it (web vs MCP) — never a caller-supplied field (docs/COMMENTS_SPEC.md decision
     4: "Transport decides authorship; no new auth"). No `thread_id`/`owner` here: both are
     context the caller already has (the thread it just fetched or wrote into), and every sibling
-    read-model in this file omits the same kind of redundant parent key."""
+    read-model in this file omits the same kind of redundant parent key.
+
+    The comment kit's three (021), each `None` on a message that never had it: `edited_at` once
+    the person changed their words, `agent_name` for which agent wrote an agent's message, and
+    `voice` for a voice record. A deleted message is never built at all — every read leaves it
+    out."""
 
     id: str
     author: str
     body: str
     created_at: datetime
+    edited_at: datetime | None = None
+    agent_name: str | None = None
+    voice: CommentVoice | None = None
 
 
 @dataclass(frozen=True)
