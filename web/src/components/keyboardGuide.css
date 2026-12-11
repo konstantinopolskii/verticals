@@ -1,6 +1,9 @@
 .keyboard-help { position: fixed; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 290;
   display: flex; align-items: center; gap: 8px; padding: 0; min-height: 32px; border: 0; background: transparent;
-  color: var(--keyboard-guide-muted, var(--color-text-muted)); font: 400 12px/18px var(--font-body); cursor: pointer; }
+  color: var(--keyboard-guide-muted, var(--color-text-muted)); font: 400 12px/18px var(--font-body); cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-out); }
+/* While the board's field waits in the corner as the comments' button, the help steps out of its way. */
+html[data-comment-field="away"] .keyboard-help { opacity: 0; pointer-events: none; }
 .keyboard-help > span:first-child { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
   background: var(--color-bg); box-shadow: 0 0 0 .5px var(--color-border-strong); font-size: 13px; }
 .keyboard-help:focus-visible { outline: 2px solid var(--color-text); outline-offset: 4px; border-radius: 4px; }

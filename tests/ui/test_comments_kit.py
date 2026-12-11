@@ -7,6 +7,7 @@ the kit makes, as in the app. Comment tables start empty, so each test makes its
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import httpx
@@ -15,6 +16,7 @@ from playwright.sync_api import Page, expect
 
 from verticals.core import comments as core_comments, docs as core_docs, goals as core_goals
 from tests.ui.conftest import UiSession
+from tests.ui.doc_comments import _thread_open, _until
 from tests.ui.test_agent_conversation import ui_agent  # noqa: F401  (the fixture)
 
 ANCHOR = date(2026, 8, 8)  # the pinned clock date (tests/ui/conftest.py PINNED_CLOCK_ISO)
@@ -188,7 +190,7 @@ def test_the_field_flies_right_and_comes_home(ui_agent: UiSession) -> None:
           const host = document.querySelector('kk-comments');
           const look = () => {
             if (!node.isConnected) return;
-            window.__kitInFlight.push(getComputedStyle(host).visibility);
+            window.__kitInFlight.push(getComputedStyle(host).opacity);
             requestAnimationFrame(look);
           };
           look();
@@ -200,15 +202,43 @@ def test_the_field_flies_right_and_comes_home(ui_agent: UiSession) -> None:
     expect(root).to_have_attribute("data-comment-field", "away")
     expect(page.locator(".comment-field-flight")).to_have_count(0, timeout=5000)
     in_flight = page.evaluate("() => window.__kitInFlight")
-    assert in_flight and set(in_flight) == {"hidden"}, in_flight
-    expect(page.locator(KIT)).to_have_css("visibility", "visible")
+    assert in_flight and set(in_flight) == {"0"}, in_flight
+    expect(page.locator(KIT)).to_have_css("opacity", "1")
     page.keyboard.type("Draft is in the doc")
     page.keyboard.press("Enter")
     expect(page.locator('[data-cap="open-comments"]')).to_have_text("1 comment", timeout=10000)
     expect(root).to_have_attribute("data-comment-field", "away")  # it stays on the right after the comment
+    expect(page.locator(".keyboard-help")).to_have_css("opacity", "0")  # the help steps out of the corner
+    expect(page.locator(KIT).get_by_role("button", name=re.compile(r"^Comments, \d+$"))).to_be_visible()
     page.mouse.click(5, 5)
     page.keyboard.type("r")
     expect(root).not_to_have_attribute("data-comment-field", "away", timeout=5000)
+    expect(page.locator(".keyboard-help")).to_have_css("opacity", "1")
+
+
+def test_an_opened_thread_takes_the_field_and_a_reply_keeps_it_there(ui_agent: UiSession) -> None:
+    """A thread opened on the board is the black field too: the field flies into it; closed without a reply it goes home,
+    and after a reply it stays on the right."""
+    session, page = ui_agent, ui_agent.page
+    with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
+        goal = _goal(conn, "SYN kit thread field")
+        thread = _thread(conn, goal, "Both must pass first.", quote="Ship once both pass")
+    page.reload()
+    _open_goal(page, goal)
+    root = page.locator("html")
+    _thread_open(page, thread)
+    expect(root).to_have_attribute("data-comment-field", "away")
+    page.keyboard.press("Escape")
+    expect(root).not_to_have_attribute("data-comment-field", "away", timeout=5000)
+    reply = _thread_open(page, thread)
+    expect(root).to_have_attribute("data-comment-field", "away")
+    reply.click()
+    page.keyboard.type("Both pass now")
+    page.keyboard.press("Enter")
+    _until(page, lambda: len(_kit_comments(session, f"goal/{goal}")) == 2)
+    page.keyboard.press("Escape")
+    expect(root).to_have_attribute("data-comment-field", "away")
+    expect(page.locator(KIT).get_by_role("button", name=re.compile(r"^Comments, \d+$"))).to_be_visible()
 
 
 def test_on_a_phone_the_comment_takes_the_fields_place(ui_agent: UiSession) -> None:
