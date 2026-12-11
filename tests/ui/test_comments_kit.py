@@ -179,9 +179,29 @@ def test_the_field_flies_right_and_comes_home(ui_agent: UiSession) -> None:
     _open_goal(page, goal)
     root = page.locator("html")
     expect(root).not_to_have_attribute("data-comment-field", "away")
+    # Every frame of the flight, how the kit stands: it waits out of sight, so one black thing moves.
+    page.evaluate("""() => {
+      window.__kitInFlight = [];
+      new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (!(node instanceof Element) || !node.classList.contains('comment-field-flight')) continue;
+          const host = document.querySelector('kk-comments');
+          const look = () => {
+            if (!node.isConnected) return;
+            window.__kitInFlight.push(getComputedStyle(host).visibility);
+            requestAnimationFrame(look);
+          };
+          look();
+        }
+      }).observe(document.body, { childList: true });
+    }""")
     _select(page, f'[data-comment-scope="goal/{goal}"]', "Release notes")
     expect(_comment_field(page)).to_be_visible(timeout=5000)
     expect(root).to_have_attribute("data-comment-field", "away")
+    expect(page.locator(".comment-field-flight")).to_have_count(0, timeout=5000)
+    in_flight = page.evaluate("() => window.__kitInFlight")
+    assert in_flight and set(in_flight) == {"hidden"}, in_flight
+    expect(page.locator(KIT)).to_have_css("visibility", "visible")
     page.keyboard.type("Draft is in the doc")
     page.keyboard.press("Enter")
     expect(page.locator('[data-cap="open-comments"]')).to_have_text("1 comment", timeout=10000)

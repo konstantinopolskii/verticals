@@ -43,7 +43,8 @@ function fly(from: Box, to: Box, fromRadius: number, toRadius: number): Promise<
 /** The kit stays out of sight while the field flies to it, so one black thing moves. */
 function hideKit(hidden: boolean): void {
   const host = document.querySelector<HTMLElement>('kk-comments')
-  if (host) host.style.visibility = hidden ? 'hidden' : ''
+  // The kit's host sets `all: initial !important`, so only an important value holds.
+  if (host) host.style.setProperty('visibility', hidden ? 'hidden' : 'visible', 'important')
 }
 
 function go(card: Box | null): void {
