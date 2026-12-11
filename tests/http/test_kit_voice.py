@@ -216,10 +216,14 @@ def test_a_record_is_kept_and_its_words_come_once_the_recogniser_wakes(server_fa
         assert client.get("/api/kit/voice/v" + "B" * 22).status_code == 404
         assert client.get("/api/kit/voice/not-an-id").status_code == 404
 
-        # A deleted comment takes its sound with it; its file stays on disk.
+        # A deleted comment takes its sound with it, from the disk too; a deleted thread takes every record in it.
         assert client.post(f"/api/kit/comments/{reply['id']}/delete").json() == {"ok": True}
         assert client.get(reply["voice"]["src"]).status_code == 404
-        assert (data / "voice" / f"{reply_voice}.m4a").is_file()
+        assert not (data / "voice" / f"{reply_voice}.m4a").exists()
+        assert (data / "voice" / f"{voice_id}.webm").is_file()
+        assert client.post(f"/api/kit/comments/{comment['id']}/delete").json() == {"ok": True}
+        assert client.get(comment["voice"]["src"]).status_code == 404
+        assert not (data / "voice" / f"{voice_id}.webm").exists()
 
 
 def test_a_refused_record_is_failed_and_bad_uploads_leave_nothing(server_factory, tmp_path: Path,

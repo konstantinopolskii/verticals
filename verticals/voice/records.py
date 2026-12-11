@@ -2,8 +2,8 @@
 
 A record is a file `<data dir>/voice/<voice id><ext>` (`Config.data_dir`, `VERTICALS_DATA_DIR`: the desktop app's state
 folder, `tools/local.py`'s own). The id is the server's (`core.comment_voice.new_voice_id`), so nothing in a file name
-comes from the request. Files are never deleted here: a deleted comment hides its record from every read
-(`core.comment_voice.record_type_of`), and a goal brought back from the trash finds its records where they were.
+comes from the request. A comment the person deletes takes its file with it (`forget`); a goal in the trash keeps its
+records, so it finds them where they were when it is brought back.
 
 **Voice is on** when the data folder is set and the voice folder exists or can be made, and a recogniser is configured
 (`recogniser.find`) — what `GET /api/kit/voice` tells the web before it offers the widget a microphone.
@@ -20,12 +20,15 @@ from __future__ import annotations
 import logging
 import os
 import threading
+from collections.abc import Iterable
 from pathlib import Path
 
 from psycopg_pool import ConnectionPool
 
 from verticals import config
 from verticals.core import comment_edits, comment_voice
+from verticals.core.errors import VerticalError
+from verticals.models import CommentVoice
 from verticals.voice import recogniser
 
 logger = logging.getLogger("verticals.voice")
@@ -57,6 +60,19 @@ def voice_on(cfg: config.Config) -> bool:
 
 def file_of(voice_folder: Path, *, voice_id: str, content_type: str) -> Path:
     return voice_folder / f"{comment_voice.validate_voice_id(voice_id)}{comment_voice.RECORD_TYPES[content_type]}"
+
+
+def forget(data_dir: str, voices: Iterable[CommentVoice]) -> None:
+    """Remove the files of deleted comments' records. A file already gone, or one that cannot be removed, is left: the
+    comment is deleted either way, and no read serves its sound."""
+    voice_folder = folder(data_dir, create=False)
+    if voice_folder is None:
+        return
+    for voice in voices:
+        try:
+            file_of(voice_folder, voice_id=voice.id, content_type=voice.type).unlink(missing_ok=True)
+        except (OSError, KeyError, VerticalError):
+            logger.warning("voice %s: its file was not removed", voice.id)
 
 
 def keep(voice_folder: Path, *, voice_id: str, content_type: str, body: bytes) -> Path:

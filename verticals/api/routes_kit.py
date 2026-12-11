@@ -216,12 +216,21 @@ def kit_edit(request: Request, response: Response, id: str, payload: KitEditBody
 
 @router.post("/api/kit/comments/{id}/delete")
 def kit_delete(request: Request, response: Response, id: str) -> dict:
-    """A thread's id (its first comment) deletes the whole thread; a reply's id that reply alone. Twice is fine."""
-    owner = request.app.state.config.owner
+    """A thread's id (its first comment) deletes the whole thread; a reply's id that reply alone. Twice is fine. The
+    voice records of what was deleted leave the disk once the delete is saved."""
+    cfg = request.app.state.config
+    owner = cfg.owner
     thread_id, message_id = _comment_id(id)
     with get_conn(request) as conn:
-        comment_edits.delete_message(conn, owner=owner, thread_id=thread_id, message_id=message_id)
+        try:
+            before = core_comments.get_thread(conn, owner=owner, thread_id=thread_id)
+        except NotFound:
+            before = None
+        deleted = comment_edits.delete_message(conn, owner=owner, thread_id=thread_id, message_id=message_id)
         response.headers["X-Query-Count"] = str(conn.query_count)
+    if deleted.changed and before is not None:
+        gone = before.messages if deleted.thread else [m for m in before.messages if m.id == deleted.message_id]
+        records.forget(cfg.data_dir, [m.voice for m in gone if m.voice is not None])
     return {"ok": True}
 
 
