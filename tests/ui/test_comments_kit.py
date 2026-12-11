@@ -240,7 +240,12 @@ def test_an_opened_thread_takes_the_field_and_a_reply_keeps_it_there(ui_agent: U
     _until(page, lambda: len(_kit_comments(session, f"goal/{goal}")) == 2)
     page.keyboard.press("Escape")
     expect(root).to_have_attribute("data-comment-field", "away")
-    expect(page.locator(KIT).get_by_role("button", name=re.compile(r"^Comments, \d+$"))).to_be_visible()
+    button = page.locator(KIT).get_by_role("button", name=re.compile(r"^Comments, \d+$"))
+    expect(button).to_be_visible()
+    _thread_open(page, thread)
+    expect(button).to_be_hidden()  # the open thread is the field: no round button beside it
+    page.keyboard.press("Escape")
+    expect(button).to_be_visible()
 
 
 def test_on_a_phone_the_comment_takes_the_fields_place(ui_agent: UiSession) -> None:

@@ -130,7 +130,8 @@ function onOpen(event: Event): void {
   if (!isField(detail)) return
   writing = true
   if (phone()) { ROOT.setAttribute(ATTR, 'here'); return }
-  if (!window.kkComments?.dock || away) return
+  if (!window.kkComments?.dock) return
+  if (away) { window.kkComments.dock(false); return }  // the card is the field while it is open: no round button beside it
   hideKit(true)
   opened = detail.rect ? boxOf(detail.rect) : null
   window.clearTimeout(placing)
