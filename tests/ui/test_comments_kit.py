@@ -88,9 +88,11 @@ def test_the_count_opens_the_list_and_esc_closes_only_the_list(ui_agent: UiSessi
     count.click()
     expect(count).to_have_attribute("aria-expanded", "true")
     expect(page.locator(KIT).get_by_text("Which two phones?")).to_be_visible()
+    expect(page.locator(".keyboard-help")).to_have_css("opacity", "0")  # the list's buttons hold the corner
     page.keyboard.press("Escape")
     expect(count).to_have_attribute("aria-expanded", "false")
     expect(page.locator(f'[data-comment-scope="goal/{goal}"]')).to_be_visible()
+    expect(page.locator(".keyboard-help")).to_have_css("opacity", "1")
 
 
 def test_a_comment_on_selected_words_keeps_its_keys_and_reaches_the_server(ui_agent: UiSession) -> None:

@@ -176,6 +176,8 @@ document.addEventListener('kkc:place', onPlace)
 document.addEventListener('kkc:change', onChange)
 document.addEventListener('kkc:close', onClose)
 document.addEventListener('focusin', onFocusIn, true)
+// The kit's list keeps its buttons in the corner too.
+watch(() => commentKit.list, (open) => { ROOT.toggleAttribute('data-comment-list', open) })
 // The goal or document closed: the kit and its button went with it, so the field is simply home.
 watch(() => commentKit.target, (target) => {
   if (target) return
