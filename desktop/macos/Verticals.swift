@@ -650,6 +650,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         decisionHandler(.allow)
     }
 
+    // The microphone, for a call that leaves voice comments (docs/design/comments-kit.md): only the board's own page gets it,
+    // and macOS asks the person once (NSMicrophoneUsageDescription in bundle.py). The camera and any other page are refused.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let own = origin.protocol == uiURL.scheme && origin.host == uiURL.host && origin.port == uiURL.port
+        decisionHandler(own && type == .microphone ? .grant : .deny)
+    }
+
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert()
