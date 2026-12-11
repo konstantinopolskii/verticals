@@ -17,6 +17,7 @@ from playwright.sync_api import Page, expect
 from verticals.core import comments as core_comments, docs as core_docs, goals as core_goals
 
 from tests.ui.conftest import UiSession
+from tests.ui.test_agent_conversation import ui_agent  # noqa: F401  (the fixture)
 from tests.ui.test_s69_nothing_is_red import _decode_png
 from tests.ui.views import open_page, show_tags, switch_view, tick
 
@@ -139,11 +140,11 @@ def test_the_windows_beside_a_document_keep_their_200_px_and_a_goal_stays_a_card
     assert abs(card["y"] - 32) <= 1 and _near(card["w"], 720) and card["bottom"] < height - 200, card
 
 
-def test_a_documents_comments_leave_its_window_where_it_stands(ui_f2: UiSession) -> None:
+def test_a_documents_comments_leave_its_window_where_it_stands(ui_agent: UiSession) -> None:
     """A document's comments run on the comment kit (docs/design/comments-kit.md), which lies over the page: its list and a
     thread open on the right, and the window stays where it stood, its full height, while they are read and answered; the
     count stands above the field."""
-    session = ui_f2
+    session = ui_agent
     page = session.page
     page.set_viewport_size(OWNER_WINDOW)
     words = "SYN paragraph 2 of a long document"

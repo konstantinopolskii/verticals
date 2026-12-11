@@ -2,7 +2,8 @@
 width and a phone's. The kit draws itself in an open shadow root; Playwright's locators reach inside it. Threads are
 seeded through `verticals.core.comments` and checked through `/api/kit/comments`, the routes the kit itself uses.
 
-`ui_f2` (owner t1) throughout: comment tables start empty, so each test makes its own goal or document."""
+`ui_agent` throughout: F2 (owner t1) served by the desktop gateway, which adds the API's token to every `/api` request
+the kit makes, as in the app. Comment tables start empty, so each test makes its own goal or document."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from playwright.sync_api import Page, expect
 
 from verticals.core import comments as core_comments, docs as core_docs, goals as core_goals
 from tests.ui.conftest import UiSession
+from tests.ui.test_agent_conversation import ui_agent  # noqa: F401  (the fixture)
 
 ANCHOR = date(2026, 8, 8)  # the pinned clock date (tests/ui/conftest.py PINNED_CLOCK_ISO)
 BODY = "Release notes are ready. The install check still fails on two phones. Ship once both pass."
@@ -71,8 +73,8 @@ def _comment_field(page: Page):
     return page.locator(f"{KIT} textarea").first
 
 
-def test_the_count_opens_the_list_and_esc_closes_only_the_list(ui_f2: UiSession) -> None:
-    session, page = ui_f2, ui_f2.page
+def test_the_count_opens_the_list_and_esc_closes_only_the_list(ui_agent: UiSession) -> None:
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         goal = _goal(conn, "SYN kit count")
         _thread(conn, goal, "Which two phones?", quote="two phones")
@@ -89,8 +91,8 @@ def test_the_count_opens_the_list_and_esc_closes_only_the_list(ui_f2: UiSession)
     expect(page.locator(f'[data-comment-scope="goal/{goal}"]')).to_be_visible()
 
 
-def test_a_comment_on_selected_words_keeps_its_keys_and_reaches_the_server(ui_f2: UiSession) -> None:
-    session, page = ui_f2, ui_f2.page
+def test_a_comment_on_selected_words_keeps_its_keys_and_reaches_the_server(ui_agent: UiSession) -> None:
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         goal = _goal(conn, "SYN kit selection")
     page.reload()
@@ -110,8 +112,8 @@ def test_a_comment_on_selected_words_keeps_its_keys_and_reaches_the_server(ui_f2
     assert [(c["quote"], c["text"], c["who"], c["side"]) for c in made] == [("install check", "Pixel 8 only", "You", "team")]
 
 
-def test_a_click_on_commented_words_opens_them_not_the_notes(ui_f2: UiSession) -> None:
-    session, page = ui_f2, ui_f2.page
+def test_a_click_on_commented_words_opens_them_not_the_notes(ui_agent: UiSession) -> None:
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         goal = _goal(conn, "SYN kit click")
         _thread(conn, goal, "Both must pass first.", quote="Ship once both pass")
@@ -135,8 +137,8 @@ def test_a_click_on_commented_words_opens_them_not_the_notes(ui_f2: UiSession) -
     expect(page.locator(scope)).to_be_visible()
 
 
-def test_an_agents_note_shows_with_its_name(ui_f2: UiSession) -> None:
-    session, page = ui_f2, ui_f2.page
+def test_an_agents_note_shows_with_its_name(ui_agent: UiSession) -> None:
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         goal = _goal(conn, "SYN kit agent")
         thread = _thread(conn, goal, "Can you check the logs?")
@@ -150,8 +152,8 @@ def test_an_agents_note_shows_with_its_name(ui_f2: UiSession) -> None:
     expect(kit.get_by_text("Claude", exact=True).first).to_be_visible()
 
 
-def test_the_goals_menu_comments_on_the_whole_goal(ui_f2: UiSession) -> None:
-    session, page = ui_f2, ui_f2.page
+def test_the_goals_menu_comments_on_the_whole_goal(ui_agent: UiSession) -> None:
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         goal = _goal(conn, "SYN kit menu")
     page.reload()
@@ -167,10 +169,10 @@ def test_the_goals_menu_comments_on_the_whole_goal(ui_f2: UiSession) -> None:
     assert [(c["quote"], c["text"]) for c in made] == [(None, "Whole goal: ask for the release date.")]
 
 
-def test_the_field_flies_right_and_comes_home(ui_f2: UiSession) -> None:
+def test_the_field_flies_right_and_comes_home(ui_agent: UiSession) -> None:
     """One black field: words selected, the board's field leaves its place for the comment; after the comment it stays on
     the right as the kit's button; a letter typed on the board brings it home."""
-    session, page = ui_f2, ui_f2.page
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         goal = _goal(conn, "SYN kit field")
     page.reload()
@@ -189,8 +191,8 @@ def test_the_field_flies_right_and_comes_home(ui_f2: UiSession) -> None:
     expect(root).not_to_have_attribute("data-comment-field", "away", timeout=5000)
 
 
-def test_on_a_phone_the_comment_takes_the_fields_place(ui_f2: UiSession) -> None:
-    session, page = ui_f2, ui_f2.page
+def test_on_a_phone_the_comment_takes_the_fields_place(ui_agent: UiSession) -> None:
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         goal = _goal(conn, "SYN kit phone")
     page.set_viewport_size(PHONE)
@@ -198,14 +200,15 @@ def test_on_a_phone_the_comment_takes_the_fields_place(ui_f2: UiSession) -> None
     _open_goal(page, goal)
     root = page.locator("html")
     _select(page, f'[data-comment-scope="goal/{goal}"]', "Release notes")
+    page.locator(KIT).get_by_role("button", name="Comment", exact=True).click()  # on a phone the kit asks first
     expect(_comment_field(page)).to_be_visible(timeout=5000)
     expect(root).to_have_attribute("data-comment-field", "here")
     page.keyboard.press("Escape")
     expect(root).not_to_have_attribute("data-comment-field", "here", timeout=5000)
 
 
-def test_a_documents_count_above_the_field_opens_its_list(ui_f2: UiSession) -> None:
-    session, page = ui_f2, ui_f2.page
+def test_a_documents_count_above_the_field_opens_its_list(ui_agent: UiSession) -> None:
+    session, page = ui_agent, ui_agent.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         doc = core_docs.create(conn, owner="t1", path="syn-kit/notes.md", title="SYN kit doc", body=BODY).doc.id
         core_comments.create_thread(conn, owner="t1", doc_id=doc, body="Name the phones.", author="human",
