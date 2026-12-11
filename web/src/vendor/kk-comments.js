@@ -1,4 +1,4 @@
-/* kk-comments 2.0.0, release 4212993cc316e257: the comment kit, copied by tools/kit_sync.py with its comments taken out.
+/* kk-comments 2.0.0, release baf35405243c2cd4: the comment kit, copied by tools/kit_sync.py with its comments taken out.
    Part of Vertical, GNU AGPL v3 (see LICENSE). Never edit this copy: the next sync replaces it. */
 (() => {
   'use strict';
@@ -1212,15 +1212,19 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const drafts = new Map(lsGet('kkc-drafts:' + PAGE, []));
   const keepDrafts = () => lsSet('kkc-drafts:' + PAGE, [...drafts].slice(-30));
 
+  const insetTo = (el) => {
+    const b = listBtn.getBoundingClientRect(), c = el.getBoundingClientRect();
+    if (!b.width) return null;
+    return `inset(${Math.max(0, b.top - c.top).toFixed(1)}px ${Math.max(0, c.right - b.right).toFixed(1)}px ${Math.max(0, c.bottom - b.bottom).toFixed(1)}px ${Math.max(0, b.left - c.left).toFixed(1)}px round ${(b.height / 2).toFixed(1)}px)`;
+  };
   const growFromDock = (el, swap) => {
     if (root.classList.contains('dock-off')) {
       root.classList.add('composing'); el.kkcInset = null;
       if (!reduced() && !swap) animate(el, [{ opacity: 0 }, { opacity: 1 }], 120);
       return;
     }
-    const b = listBtn.getBoundingClientRect(), c = el.getBoundingClientRect();
     root.classList.add('composing');
-    el.kkcInset = `inset(${Math.max(0, b.top - c.top).toFixed(1)}px ${Math.max(0, c.right - b.right).toFixed(1)}px ${Math.max(0, c.bottom - b.bottom).toFixed(1)}px ${Math.max(0, b.left - c.left).toFixed(1)}px round ${(b.height / 2).toFixed(1)}px)`;
+    el.kkcInset = insetTo(el);
     if (reduced() || swap) return;
 
     animate(el, [{ clipPath: el.kkcInset }, { clipPath: 'inset(0px 0px 0px 0px round 24px)' }], 300).then(() => { if (el.isConnected) el.style.removeProperty('clip-path'); });
@@ -1228,6 +1232,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   };
   const shrinkToDock = async (el, now) => {
     if (!el.isConnected) return;
+
+    if (!el.kkcInset && !root.classList.contains('dock-off')) el.kkcInset = insetTo(el);
+    if (!el.kkcInset && !now && !reduced()) await animate(el, [{ opacity: 1 }, { opacity: 0 }], 120);
     if (el.kkcInset && !now && !reduced()) {
       for (const ch of el.children) animate(ch, [{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], 200);
       await animate(el, [{ clipPath: 'inset(0px 0px 0px 0px round 24px)' }, { clipPath: el.kkcInset }], 200);
@@ -1265,6 +1272,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const closeLayer = async (opts = {}) => {
     const l = layer;
     if (!l) return true;
+
+    const box = l.el && l.el.isConnected ? l.el.getBoundingClientRect() : null;
     if (l.keepDraft) l.keepDraft();
     if (toast && toastLayer === l) dropToast(true);
     if (l.beforeClose) l.beforeClose(opts);
@@ -1277,11 +1286,13 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     listBtn.setAttribute('aria-expanded', 'false');
     if (l.kind === 'draft') clearDraftMarks();
     if (active && !opts.keepActive) setActive(null);
-    emit('close', { kind: l.kind });
+
+    emit('close', { kind: l.kind, ...(opts.swap ? { swap: true } : {}), ...(opts.sent || l.sent ? { sent: true } : {}),
+      rect: box ? { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) } : null });
     const parts = [l.el, l.backdrop].filter(Boolean);
     if (l.sheet && !opts.instant) await Promise.all([animate(l.el, [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], 200, SHEET), l.backdrop && animate(l.backdrop, [{ opacity: 1 }, { opacity: 0 }], 200)]);
     else if (l.kind === 'list') await animate(l.el, [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: 'translateX(16px)' }], 200);
-    else if (l.fromDock && l.el.kkcInset) await shrinkToDock(l.el, !!opts.now);
+    else if (l.fromDock) await shrinkToDock(l.el, !!opts.now);
     else await animate(l.el, [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: `translateY(${l.from === 'above' ? 4 : -4}px) scale(.97)` }], 120);
     parts.forEach((p) => p.remove());
     if (aside && !root.classList.contains('listing') && !root.classList.contains('sheeted')) root.classList.remove('dock-later');
@@ -1310,8 +1321,13 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
         document.documentElement.classList.add('kkc-aside');
       }
     } else animate(l.el, [{ opacity: 0, transform: `translateY(${l.from === 'above' ? 6 : -6}px) scale(.97)` }, { opacity: 1, transform: 'translateY(0) scale(1)' }], 200);
-    const b = l.el.getBoundingClientRect();
-    emit('open', { kind: l.kind, rect: { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) } });
+
+    const boxOf = (b) => ({ x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) });
+    emit('open', { kind: l.kind, rect: boxOf(l.el.getBoundingClientRect()) });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (layer !== l || !l.el.isConnected) return;
+      emit('place', { kind: l.kind, rect: boxOf(l.el.getBoundingClientRect()) });
+    }));
   };
 
   const contentRight = () => {
@@ -1538,7 +1554,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const inList = listOpen() && !isPhone();
     const swap = !isPhone() && root.classList.contains('composing');
     if (inList && layer.compose && layer.keepDraft) layer.keepDraft(true);
-    if (layer && !inList) closeLayer({ force: true, keep: true, now: true });
+    if (layer && !inList) closeLayer({ force: true, keep: true, now: true, swap: true });
     const quietly = !!opts.quiet && !isPhone();
     if (quiet) { const q = quiet; quiet = null; q.drop(); }
     buildIndex();
@@ -1586,7 +1602,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       }
       sent = true; drafts.delete(key); keepDrafts();
       if (inList && listOpen()) morph([made.threadId], () => { dropDraft(true); buildIndex(); mark(); count(); refreshList(); }, { keep: made.threadId });
-      else { if (inList) dropDraft(); else await closeLayer({ force: true }); buildIndex(); mark(); count(); refreshList(); }
+      else { if (inList) dropDraft(); else await closeLayer({ force: true, sent: true }); buildIndex(); mark(); count(); refreshList(); }
 
       const r = placed.get(made.threadId);
       if (r && HL) { markOn.add(r); setTimeout(() => { if (active !== made.threadId) mark(); }, 700); }
@@ -1890,6 +1906,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (voiced(c, s.from, cut, HEARD).ms < KEEP_MS || dur < 0.4) return;
     const pcm = samples(c, s.from, cut);
     const said = LIVE ? new Promise((ok) => { const done = () => ok({ ok: !s.failed, words: spoken(s) }); if (!s.pending) done(); else s.settled = done; }) : null;
+    c.sent = true;
     landVoice(s.place, wavOf(pcm), dur, said).catch(() => say(W.failed));
   };
   const paintPlace = (p) => {
@@ -1960,7 +1977,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; }
     hideAsk(); closeMenu();
     quiet = null;
-    if (layer) await closeLayer({ force: true, keep: true, now: true, instant: true });
+    if (layer) await closeLayer({ force: true, keep: true, now: true, instant: true, swap: true });
     const phone = isPhone();
     const place = h('div', { class: 'cplace' }, W.callStart);
     const said = document.createTextNode('');
@@ -1976,7 +1993,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     call = c;
     end.addEventListener('mousedown', (e) => e.preventDefault());
     end.addEventListener('click', () => { if (layer && layer.el === el) closeLayer({ force: true }); });
-    const beforeClose = () => hangUp(c);
+    const beforeClose = (opts) => { hangUp(c); if (c.sent && opts) opts.sent = true; };
     if (phone) {
 
       const position = () => { const vv = window.visualViewport; const bottom = vv ? (innerHeight - (vv.offsetTop + vv.height)) : 0; el.style.setProperty('bottom', Math.max(0, Math.round(bottom)) + 'px'); };
@@ -2333,7 +2350,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const openThread = (t) => {
     closeMenu(); hideAsk();
     if (layer && layer.kind === 'thread' && layer.id === t.threadId) return;
-    if (layer && layer.kind !== 'list') closeLayer({ force: true, keep: true });
+    if (layer && layer.kind !== 'list') closeLayer({ force: true, keep: true, swap: true });
     const was = active;
     if (!listOpen()) setActive(t.threadId);
     markSeen(t); count();
@@ -2345,7 +2362,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const c = field({ placeholder: W.replyPh, submit: MODE === 'server' ? W.send : W.reply, voice: true, autofocus: !isPhone(), quiet: true,
         big: true, answers: W.answers, onCall: () => startCall(replyPlace(t)),
         initial: replyDrafts.get(t.threadId) || '', onInput: keepReply(t),
-        onSubmit: async (text) => { await sendReply(t, text); }, onCancel: () => closeLayer({ keep: true }) });
+        onSubmit: async (text) => { await sendReply(t, text); if (layer && layer.kind === 'thread') layer.sent = true; }, onCancel: () => closeLayer({ keep: true }) });
       watched = c;
       return c;
     };
@@ -2386,7 +2403,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const r = placed.get(t.threadId) || elementOf(t) || (MODE === 'server' ? blockOf(t) : null);
     if (!r) return;
     setActive(t.threadId);
-    if (isPhone() && listOpen()) closeLayer({ force: true, keepActive: true, keep: true });
+    if (isPhone() && listOpen()) closeLayer({ force: true, keepActive: true, keep: true, swap: true });
     const box = r.getBoundingClientRect();
     const target = scrollY + box.top - innerHeight * 0.32;
     window.scrollTo({ top: Math.max(0, target), behavior: reduced() ? 'auto' : 'smooth' });
@@ -2850,7 +2867,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   };
   const openList = () => {
     closeMenu(); hideAsk();
-    if (layer) closeLayer({ force: true, keep: true });
+    if (layer) closeLayer({ force: true, keep: true, swap: true });
     roomFor = 0; roomTick++;
     buildIndex(); mark();
     const n = openCount();
