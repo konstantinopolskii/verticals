@@ -8,6 +8,8 @@ import { commentKit } from './commentKit'
 import { watch } from '../reactivity'
 
 type Box = { left: number; top: number; width: number; height: number }
+/** A box as the kit gives it (and as a DOMRect has it too). */
+type Rect = { x: number; y: number; width: number; height: number }
 
 const ROOT = document.documentElement
 const ATTR = 'data-comment-field'
@@ -22,7 +24,7 @@ let writing = false
 let landing: Promise<void> | null = null
 
 const shape = (): HTMLElement | null => document.querySelector<HTMLElement>('.circle-field__shape')
-const boxOf = (rect: DOMRect | Box): Box => ({ left: rect.left, top: rect.top, width: rect.width, height: rect.height })
+const boxOf = (rect: Rect): Box => ({ left: rect.x, top: rect.y, width: rect.width, height: rect.height })
 const usable = (box: Box | null | undefined): box is Box => !!box && box.width > 0 && box.height > 0
 
 /** A black shape over everything, from one box to the other: the field on its way. */
@@ -69,7 +71,7 @@ function home(): void {
 }
 
 function onOpen(event: Event): void {
-  const detail = (event as CustomEvent<{ kind?: string; rect?: DOMRect | Box }>).detail ?? {}
+  const detail = (event as CustomEvent<{ kind?: string; rect?: Rect }>).detail ?? {}
   if (detail.kind !== 'draft') return
   writing = true
   if (phone()) { ROOT.setAttribute(ATTR, 'here'); return }
