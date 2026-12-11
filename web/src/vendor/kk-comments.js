@@ -1,4 +1,4 @@
-/* kk-comments 2.0.0, release cfe43a7547b65f2f: the comment kit, copied by tools/kit_sync.py with its comments taken out.
+/* kk-comments 2.0.0, release 4212993cc316e257: the comment kit, copied by tools/kit_sync.py with its comments taken out.
    Part of Vertical, GNU AGPL v3 (see LICENSE). Never edit this copy: the next sync replaces it. */
 (() => {
   'use strict';
@@ -13,6 +13,9 @@
   let server = null;
   if (dataEl) { try { server = JSON.parse(dataEl.textContent || '{}'); } catch (e) { server = null; } }
   const MODE = server ? 'server' : 'local';
+
+  const serverHeaders = (h0) => (MODE === 'server' && server.headers && typeof server.headers === 'object' && !Array.isArray(server.headers)
+    ? { ...server.headers, ...h0 } : h0);
 
   const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
   if (FRAMED && MODE === 'local' && !(SCRIPT && [...SCRIPT.attributes].some((a) => a.name.startsWith('data-')))) return;
@@ -161,6 +164,8 @@
 button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; text-align: inherit;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bd2); outline-offset: 2px; }
+
+.panel:focus-visible, .sheet:focus-visible { outline: 0; }
 button[disabled] { cursor: default; }
 svg { display: block; flex: none; }
 
@@ -284,6 +289,11 @@ svg { display: block; flex: none; }
 .msg .voice .turn { width: 2px; height: 16px; border-radius: 999px; background: var(--tx2); animation: kkc-turn 1600ms cubic-bezier(.77, 0, .175, 1) infinite; }
 @keyframes kkc-turn { to { transform: rotate(180deg); } }
 .msg .voice + .mt:empty { display: none; }
+
+.thread.in-list:not(.on) .mt:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+
+.root.dock-off .dock { display: none; }
+.root.dock-off .panel > .head { display: flex; }
 
 .card.corner > .foot.bf, .sheet > .foot.bf, .panel .body > .thread.in-list:is(.on, .folding) > .reply.bf { position: relative; padding: 14px 64px 14px 16px; }
 .foot.bf > .answers, .reply.bf > .answers { position: static; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 -48px 12px 0; }
@@ -580,6 +590,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const THEME = attr('theme');
 
   const PUSH = String(attr('aside') || (server && server.aside) || '').toLowerCase() === 'push';
+
+  const HOST_DOCK = String(attr('dock') || (server && server.dock) || '').toLowerCase() === 'host';
+  if (HOST_DOCK) root.classList.add('dock-off');
   const paint = () => {
     const bs = getComputedStyle(document.body);
     root.style.setProperty('--kkc-font', bs.fontFamily || 'inherit');
@@ -608,7 +621,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
     const nodes = [], starts = [];
     let text = '';
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+
+    const walker = document.createTreeWalker(scopeEl(), NodeFilter.SHOW_TEXT, {
       acceptNode: (n) => (skipped(n.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     });
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -687,6 +701,15 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const a = offsetOf(range.startContainer, range.startOffset), b = offsetOf(range.endContainer, range.endOffset);
     return { prefix: index.text.slice(Math.max(0, a - 32), a), suffix: index.text.slice(b, b + 32) };
   };
+
+  const rawContextOf = (range, n = 32) => {
+    const top = SCOPE ? scopeEl() : document.body;
+    try {
+      const b = document.createRange(); b.setStart(top, 0); b.setEnd(range.startContainer, range.startOffset);
+      const a = document.createRange(); a.setStart(range.endContainer, range.endOffset); a.setEnd(top, top.childNodes.length);
+      return { prefix: b.toString().slice(-n), suffix: a.toString().slice(0, n) };
+    } catch (e) { return { prefix: '', suffix: '' }; }
+  };
   const sectionOf = (range) => {
 
     const hs = [...document.querySelectorAll('h1,h2,h3,h4')].filter((x) => !skipped(x));
@@ -720,7 +743,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const SEEN_KEY = 'kkc-seen:' + (STORE || location.origin) + PAGE;
   const seen = Object.assign({ all: 0, t: {} }, lsGet(SEEN_KEY, {}));
   let seenList = null;
-  const seenAt = (t) => Math.max(seenList != null ? seenList : seen.all, seen.t[t.threadId] || 0);
+
+  const SEEN_BEFORE = (() => { const v = MODE === 'server' && server.seenBefore ? Date.parse(server.seenBefore) : NaN; return Number.isFinite(v) ? v : 0; })();
+  const seenAt = (t) => Math.max(SEEN_BEFORE, seenList != null ? seenList : seen.all, seen.t[t.threadId] || 0);
   const unreadIn = (t) => t.messages.some((m) => !m.deleted && !mine(m) && msOf(m) > seenAt(t));
   const anyUnread = () => threads.some((t) => visible(t) && unreadIn(t));
   const markSeen = (t) => { const now = Date.now(); if (t) seen.t[t.threadId] = now; else { seen.all = now; seen.t = {}; } lsSet(SEEN_KEY, seen); };
@@ -752,12 +777,12 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const sorted = [...list].sort((x, y) => String(x.created).localeCompare(String(y.created)) || x.id - y.id);
     for (const c of sorted) if (c.parent == null) roots.set(c.id, {
       threadId: String(c.id), serverId: c.id, resolved: c.state === 'done', archived: false,
-      anchorQuote: c.quote || '', anchorPrefix: '', anchorSuffix: '', sectionSlug: '', cluster: null,
+      anchorQuote: c.quote || '', anchorPrefix: c.prefix || '', anchorSuffix: c.suffix || '', sectionSlug: '', cluster: null,
       anchor: c.anchor, kind: c.kind || 'data', team: !!c.team, messages: [],
     });
     for (const c of sorted) {
       const t = roots.get(c.parent == null ? c.id : c.parent);
-      if (t) t.messages.push({ messageId: String(c.id), author: c.who, body: c.text, role: c.side === 'agent' ? 'agent' : 'user', side: c.side, at: c.created, team: !!c.team, ...(c.voice ? { voice: c.voice } : {}) });
+      if (t) t.messages.push({ messageId: String(c.id), author: c.who, body: c.text, role: c.side === 'agent' ? 'agent' : 'user', side: c.side, at: c.created, team: !!c.team, ...(c.voice ? { voice: c.voice } : {}), ...(c.edited ? { edited: c.edited } : {}) });
     }
     return [...roots.values()];
   };
@@ -800,7 +825,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
   const post = async (body) => {
     const r = await fetch(server.post, { method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      headers: serverHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || String(r.status));
     return j.comment;
@@ -820,8 +845,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const kind = (blob.type || 'audio/webm').split(';')[0];
     if (MODE === 'server') {
       const q = new URLSearchParams({ page: server.page, anchor: meta.anchor || 'page', quote: meta.quote || '', kind: meta.kind || 'data',
-        team: meta.team ? '1' : '', parent: meta.parent != null ? String(meta.parent) : '', dur: meta.dur.toFixed(1), lang: LANG });
-      const r = await fetch(server.voice + (server.voice.includes('?') ? '&' : '?') + q, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': kind }, body: blob });
+        team: meta.team ? '1' : '', parent: meta.parent != null ? String(meta.parent) : '', dur: meta.dur.toFixed(1), lang: LANG,
+        ...(meta.prefix ? { prefix: meta.prefix } : {}), ...(meta.suffix ? { suffix: meta.suffix } : {}) });
+      const r = await fetch(server.voice + (server.voice.includes('?') ? '&' : '?') + q, { method: 'POST', credentials: 'same-origin', headers: serverHeaders({ 'Content-Type': kind }), body: blob });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || String(r.status));
       return { comment: j.comment };
@@ -1156,7 +1182,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const placeSpacer = () => {
     const bs = getComputedStyle(document.body), hs = getComputedStyle(document.documentElement);
     const scrolls = !/hidden|clip/.test(bs.overflowY) && !/hidden|clip/.test(hs.overflowY);
-    spacer.style.setProperty('height', scrolls ? (dock.getBoundingClientRect().height + 28) + 'px' : '0px');
+    spacer.style.setProperty('height', scrolls && !root.classList.contains('dock-off') ? (dock.getBoundingClientRect().height + 28) + 'px' : '0px');
     if (spacer.parentNode !== document.body || spacer.nextSibling !== host) document.body.insertBefore(spacer, host);
   };
 
@@ -1187,6 +1213,11 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const keepDrafts = () => lsSet('kkc-drafts:' + PAGE, [...drafts].slice(-30));
 
   const growFromDock = (el, swap) => {
+    if (root.classList.contains('dock-off')) {
+      root.classList.add('composing'); el.kkcInset = null;
+      if (!reduced() && !swap) animate(el, [{ opacity: 0 }, { opacity: 1 }], 120);
+      return;
+    }
     const b = listBtn.getBoundingClientRect(), c = el.getBoundingClientRect();
     root.classList.add('composing');
     el.kkcInset = `inset(${Math.max(0, b.top - c.top).toFixed(1)}px ${Math.max(0, c.right - b.right).toFixed(1)}px ${Math.max(0, c.bottom - b.bottom).toFixed(1)}px ${Math.max(0, b.left - c.left).toFixed(1)}px round ${(b.height / 2).toFixed(1)}px)`;
@@ -1279,7 +1310,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
         document.documentElement.classList.add('kkc-aside');
       }
     } else animate(l.el, [{ opacity: 0, transform: `translateY(${l.from === 'above' ? 6 : -6}px) scale(.97)` }, { opacity: 1, transform: 'translateY(0) scale(1)' }], 200);
-    emit('open', { kind: l.kind });
+    const b = l.el.getBoundingClientRect();
+    emit('open', { kind: l.kind, rect: { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) } });
   };
 
   const contentRight = () => {
@@ -1535,8 +1567,10 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const finish = async (text, extra, rec) => {
       let made;
       if (MODE === 'server') {
-        const got = rec ? (await sendVoice(rec.blob, { anchor, quote: page ? null : quote, kind: extra.kind || 'data', team: !!extra.team, dur: rec.dur })).comment
-          : await post({ page: server.page, anchor, quote: page ? null : quote, text, kind: extra.kind || 'data', team: !!extra.team, parent: null });
+
+        const raw = keep ? rawContextOf(keep) : { prefix: '', suffix: '' };
+        const got = rec ? (await sendVoice(rec.blob, { anchor, quote: page ? null : quote, kind: extra.kind || 'data', team: !!extra.team, dur: rec.dur, prefix: raw.prefix, suffix: raw.suffix })).comment
+          : await post({ page: server.page, anchor, quote: page ? null : quote, prefix: raw.prefix, suffix: raw.suffix, text, kind: extra.kind || 'data', team: !!extra.team, parent: null });
         [made] = fromServer([got]);
         threads.push(made);
         emit('change', { threads: window.hzComments() });
@@ -1655,14 +1689,15 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const block = s0 && s0.closest('[data-c]');
       anchor = block ? block.getAttribute('data-c') : 'page';
     }
-    return { quote, key: strip(quote), prefix: ctx.prefix, suffix: ctx.suffix, section: sectionOf(keep), keep, anchorEl: null, anchor, el: null };
+    return { quote, key: strip(quote), prefix: ctx.prefix, suffix: ctx.suffix, section: sectionOf(keep), keep, anchorEl: null, anchor, el: null,
+      ...(MODE === 'server' ? { raw: rawContextOf(keep) } : {}) };
   };
 
   const landVoice = async (p, blob, dur, said) => {
     if (p && p.reply) return landReply(p.reply, blob, dur, said);
     let made;
     if (MODE === 'server') {
-      const got = (await sendVoice(blob, { anchor: p ? p.anchor : 'page', quote: p ? p.quote : null, kind: 'data', team: !!(server && server.teamToggle), dur })).comment;
+      const got = (await sendVoice(blob, { anchor: p ? p.anchor : 'page', quote: p ? p.quote : null, kind: 'data', team: !!(server && server.teamToggle), dur, prefix: p && p.raw ? p.raw.prefix : '', suffix: p && p.raw ? p.raw.suffix : '' })).comment;
       [made] = fromServer([got]);
       threads.push(made);
       emit('change', { threads: window.hzComments() });
@@ -1731,6 +1766,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       }
     }
     const got = out.subarray(0, k);
+    if (!c.n && got.length) c.el.classList.add('live');
     c.blocks.push(got); c.n += got.length;
     for (let i = 0; i < got.length; i++) {
       c.fsum += got[i] * got[i]; c.fcnt++;
@@ -1791,7 +1827,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const q = new URLSearchParams({ page: MODE === 'server' ? server.page : PAGE.replace(/^\//, ''), lang: LANG, cont: cont ? '1' : '0' });
     const url = (MODE === 'server' ? '' : STORE) + LIVE + (LIVE.includes('?') ? '&' : '?') + q;
     for (let i = 0; i < 8; i++) {
-      const r = await fetch(url, { method: 'POST', credentials: MODE === 'server' || !STORE ? 'same-origin' : 'omit', headers: { 'Content-Type': 'audio/wav' }, body: blob });
+      const r = await fetch(url, { method: 'POST', credentials: MODE === 'server' || !STORE ? 'same-origin' : 'omit', headers: serverHeaders({ 'Content-Type': 'audio/wav' }), body: blob });
       if (r.ok) { const j = await r.json().catch(() => ({})); return String(j.text || '').trim(); }
       if (r.status !== 503) throw new Error(String(r.status));
       const j = await r.json().catch(() => ({}));
@@ -1898,12 +1934,12 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
     if (!coarse()) { const sel = getSelection(); if (sel) sel.removeAllRanges(); }
     const s = c.seg;
-    if (!s) return;
-    const cut = Math.max(s.at, quietest(c, c.n - CUT_BACK, c.n));
-    if (voiced(c, s.from, cut, HEARD).ms < KEEP_MS) { s.place = p; return; }
-    endSeg(c, s, cut);
-    c.seg = newSeg(c, p, cut);
-    trim(c, cut - RATE);
+    if (s) {
+      const cut = Math.max(s.at, quietest(c, c.n - CUT_BACK, c.n));
+      if (voiced(c, s.from, cut, HEARD).ms < KEEP_MS) s.place = p;
+      else { endSeg(c, s, cut); c.seg = newSeg(c, p, cut); trim(c, cut - RATE); }
+    }
+    paintSay(c, performance.now());
   };
   const hangUp = (c) => {
     if (call !== c) return;
@@ -1951,6 +1987,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
     for (const ch of el.children) animate(ch, [{ opacity: 0 }, { opacity: 1 }], 160).then(() => { if (ch.isConnected) ch.style.removeProperty('opacity'); });
     if (first) paintPlace(first);
+
+    paintSay(c, performance.now());
     const fail = () => {
       if (call !== c) return;
       place.textContent = W.voiceDenied;
@@ -1991,18 +2029,24 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (parts.length === 1) return /^[A-ZА-ЯЁ]{2,3}$/.test(parts[0]) ? parts[0] : parts[0][0].toUpperCase();
     return (parts[0][0] + parts[1][0]).toUpperCase();
   };
-  const remove = (t, m) => {
 
-    const ti = threads.indexOf(t);
-    if (ti < 0) return;
-    const first = t.messages[0] === m;
-    if (first) {
-      threads.splice(ti, 1);
-    } else {
-      const mi = t.messages.indexOf(m);
-      t.messages.splice(mi, 1);
+  const current = (t, m) => {
+    const tt = threads.find((x) => x.threadId === t.threadId) || null;
+    return { tt, mm: tt && m ? tt.messages.find((x) => x.messageId === m.messageId) || null : null };
+  };
+  const remove = async (t, m) => {
+
+    const { tt: t0, mm: m0 } = current(t, m);
+    if (!t0 || !m0) return;
+    const first = t0.messages[0] === m0;
+    if (MODE === 'server') {
+      try { await serverCall(server.remove, m0.messageId); } catch (e) { say(W.failed); return; }
     }
-    saveLocal(); mark(); count(); refreshList();
+    const { tt, mm } = current(t0, m0);
+    if (tt && first) threads.splice(threads.indexOf(tt), 1);
+    else if (tt && mm) tt.messages.splice(tt.messages.indexOf(mm), 1);
+    if (MODE === 'server') emit('change', { threads: window.hzComments() }); else saveLocal();
+    mark(); count(); refreshList();
     if (first && layer && layer.kind === 'thread') closeLayer({ force: true }); else refreshCard();
   };
   const blockOf = (t) => (t.anchor && t.anchor !== 'page' ? document.querySelector('[data-c="' + CSS.escape(t.anchor) + '"]') : null);
@@ -2014,9 +2058,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       if (e) { e.stopPropagation(); e.preventDefault(); }
       const all = i === 0 && list.length > 1;
       const items = [];
-      if (own) items.push({ label: W.edit, run: () => editIn(t, m, row) });
-      if (i === 0 && canResolve() && (!t.resolved || MODE === 'local')) items.push({ label: t.resolved ? W.reopen : W.resolve, run: () => resolve(t) });
-      if (own) items.push({ label: all ? W.delThread : W.del, danger: true, run: () => remove(t, m) });
+      if (own && canEdit()) items.push({ label: W.edit, run: () => editIn(t, m, row) });
+      if (i === 0 && (t.resolved ? canReopen() : canResolve())) items.push({ label: t.resolved ? W.reopen : W.resolve, run: () => resolve(t) });
+      if (own && canRemove()) items.push({ label: all ? W.delThread : W.del, danger: true, run: () => remove(t, m) });
       openMenu(more, items);
     };
     more.addEventListener('click', menuOf);
@@ -2040,9 +2084,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const who = name + '|' + (sideOf(m) || '');
       const cont = i > 0 && prev && prev.who === who && ms && prev.ms && ms - prev.ms < 5 * 60e3 && m !== flagHost && !(MODE === 'server' && m.team !== prev.team);
       prev = { who, ms, team: m.team };
-      const own = MODE === 'local' && mine(m);
+      const own = mine(m) && (canEdit() || canRemove());
       const editable = (row) => {
-        if (!own || !m.body) return;
+        if (!own || !canEdit() || !m.body) return;
         const mt = row.querySelector('.mt');
         mt.classList.add('own');
         mt.addEventListener('click', (e) => {
@@ -2073,7 +2117,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const row = h('div', { class: 'msg' + (agent ? ' agent' : '') + (own ? ' mine' : ''), 'data-mid': m.messageId },
         head, voiceRow(m), h('div', { class: 'mt', text: m.body || '' }));
       if (i === 0 && first) head.append(first);
-      if (own || (i === 0 && canResolve() && (!t.resolved || MODE === 'local'))) addMore(t, m, row, head, i, list, own);
+      if (own || (i === 0 && (t.resolved ? canReopen() : canResolve()))) addMore(t, m, row, head, i, list, own);
       editable(row);
       box.append(row);
     });
@@ -2087,6 +2131,17 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     return side ? h('div', { class: 'qrow' }, q, side) : q;
   };
   const canResolve = () => MODE === 'local' || !!(server && server.done);
+
+  const canEdit = () => MODE === 'local' || !!(server && server.edit);
+  const canRemove = () => MODE === 'local' || !!(server && server.remove);
+  const canReopen = () => MODE === 'local' || !!(server && server.reopen);
+  const serverCall = async (tpl, id, body) => {
+    const r = await fetch(tpl.replace('{id}', encodeURIComponent(String(id))), { method: 'POST', credentials: 'same-origin',
+      headers: serverHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || String(r.status));
+    return j.comment || null;
+  };
   const renderThread = (t, where, first) => {
     const range = placed.get(t.threadId);
     const target = range || elementOf(t) || (MODE === 'server' ? blockOf(t) : null);
@@ -2181,11 +2236,18 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const wrap = h('div', { class: 'edit' }, h('div', { class: 'field inline' }, ta, save));
     const grow = () => { ta.style.setProperty('height', 'auto'); ta.style.setProperty('height', ta.scrollHeight + 'px'); };
     const done = () => { wrap.remove(); mt.hidden = false; if (art) art.classList.remove('busy'); };
-    const keep = () => {
+    const keep = async () => {
       const text = ta.value.trim();
       if (!text || text === (m.body || '').trim()) { done(); return; }
-      m.body = text; m.edited = new Date().toISOString();
-      markSeen(t); saveLocal(); refreshList(); refreshCard();
+      const msg = current(t, m).mm || m;
+      const was = msg.body, wasEdited = msg.edited;
+      msg.body = text; msg.edited = new Date().toISOString();
+      markSeen(t);
+      if (MODE !== 'server') { saveLocal(); refreshList(); refreshCard(); return; }
+      refreshList(); refreshCard();
+      try { const got = await serverCall(server.edit, msg.messageId, { text }); const now = current(t, msg).mm || msg; if (got && typeof got.text === 'string') now.body = got.text; }
+      catch (e) { const now = current(t, msg).mm || msg; now.body = was; if (wasEdited) now.edited = wasEdited; else delete now.edited; say(W.failed); }
+      refreshList(); refreshCard(); emit('change', { threads: window.hzComments() });
     };
     ta.addEventListener('input', grow);
     ta.addEventListener('keydown', (e) => {
@@ -2212,7 +2274,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (!p) return;
     pendingDone.delete(id); clearTimeout(p.timer);
     const r = await fetch(server.done.replace('{id}', encodeURIComponent(p.t.serverId)), { method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: !!leaving }).catch(() => null);
+      headers: serverHeaders({ 'Content-Type': 'application/json' }), body: '{}', keepalive: !!leaving }).catch(() => null);
     if (leaving || (r && r.ok)) return;
     const t = threads.find((x) => x.threadId === id);
     if (t) { t.resolved = false; mark(); count(); refreshList(); }
@@ -2225,10 +2287,19 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (toastAbout === t.threadId) dropToast(true);
     const wasOpen = !t.resolved;
     if (MODE === 'server') {
-      if (!server.done || t.resolved) return;
-      t.resolved = true;
-      pendingDone.set(t.threadId, { t, timer: setTimeout(() => sendDone(t.threadId), UNDO_MS) });
-      emit('change', { threads: window.hzComments() });
+      if (t.resolved) {
+
+        if (!server.reopen) return;
+        try { await serverCall(server.reopen, t.serverId); } catch (e) { say(W.failed); return; }
+        t.resolved = false;
+        const cur = threads.find((x) => x.threadId === t.threadId); if (cur) cur.resolved = false;
+        emit('change', { threads: window.hzComments() });
+      } else {
+        if (!server.done) return;
+        t.resolved = true;
+        pendingDone.set(t.threadId, { t, timer: setTimeout(() => sendDone(t.threadId), UNDO_MS) });
+        emit('change', { threads: window.hzComments() });
+      }
     } else {
       t.resolved = !t.resolved;
       saveLocal();
@@ -2792,7 +2863,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const head = h('div', { class: 'head' }, more, plus);
     const phone = isPhone();
 
-    if (!phone) { dock.insertBefore(more, listBtn); turnDock(true); }
+    const inDock = !phone && !root.classList.contains('dock-off');
+    if (inDock) { dock.insertBefore(more, listBtn); turnDock(true); }
     listMore = more;
     seenList = seen.all; markSeen(null);
     let watched = null;
@@ -2801,7 +2873,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (active) el.classList.add('has-active');
     const backdrop = phone ? h('div', { class: 'backdrop', onclick: () => closeLayer({ keep: true }) }) : null;
     openLayer({ kind: 'list', el, sheet: phone, backdrop, watch: (c) => { watched = c; }, beforeClose: () => { if (watched) watched.stop(); },
-      onClose: () => { headGo = null; seenList = null; hovered = null; markSeen(null); count(); if (!phone) { more.remove(); turnDock(false); } if (listMore === more) listMore = null; } });
+      onClose: () => { headGo = null; seenList = null; hovered = null; markSeen(null); count(); if (inDock) { more.remove(); turnDock(false); } if (listMore === more) listMore = null; } });
     paintGo();
     if (phone) listBtn.setAttribute('aria-expanded', 'true');
     restack(el.querySelector('.body'));
@@ -3059,7 +3131,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const pull = async () => {
         if (document.hidden) return;
         try {
-          const r = await fetch(server.list, { credentials: 'same-origin', cache: 'no-store' });
+          const r = await fetch(server.list, { credentials: 'same-origin', cache: 'no-store', headers: serverHeaders({}) });
           if (!r.ok) return;
           const j = await r.json();
           const fresh = fromServer(j.comments || []);
@@ -3085,6 +3157,18 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   });
 
   window.kkComments = {
+
+    compose: () => { if (!loaded || kitHidden) return false; if (listOpen()) startPageDraft(); else startDraft(null, null, { page: true }); return true; },
+
+    dock: (show) => {
+      if (show === undefined) return !root.classList.contains('dock-off');
+      const before = root.classList.contains('dock-off') ? null : listBtn.getBoundingClientRect();
+      root.classList.toggle('dock-off', !show);
+      placeSpacer(); if (show) placeDock();
+      const box = show ? listBtn.getBoundingClientRect() : before;
+      emit('dock', { shown: !!show, rect: box ? { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) } : null });
+      return box || null;
+    },
     version: VERSION,
     mode: MODE,
     ready,
