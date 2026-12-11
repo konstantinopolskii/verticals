@@ -1,5 +1,5 @@
 .doc-detail {
-  /* The comment's card is placed in it, so it goes by with the text (DocCommentCard.tsx). */
+  /* What is placed in it goes by with the text. */
   position: relative;
   display: flex;
   flex: 1 1 auto;

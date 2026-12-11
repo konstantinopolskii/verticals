@@ -160,5 +160,5 @@ async function readAgain(id: string, base: number, touched: boolean): Promise<vo
     // The document or its history could not be read: it stays as it is, and the next look reads it again.
   }
   // Its replies in the comments, and the ones it resolved: what it answered stops counting.
-  if (commentKit.target === `doc/${id}`) reloadComments()
+  if (commentKit.target === `doc/${id}`) await reloadComments()
 }

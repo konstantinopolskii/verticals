@@ -20,11 +20,10 @@ from verticals.core import comments as core_comments, docs as core_docs, goals a
 
 from tests.ui.conftest import UiSession
 from tests.ui.doc_comments import (
-    AGAIN, BODY, COUNT, LIST, MARK, OWNER, PANE_BODY, PILLS, PLAN,
-    _api, _card, _comment_on, _doc, _fresh_open, _hand_over, _open, _rect, _say, _server_threads, _thread, _until,
+    AGAIN, BODY, COUNT, KIT, OWNER, PANE_BODY, PILLS, PLAN,
+    _api, _comment_on, _doc, _fresh_open, _hand_over, _open, _rect, _say, _server_threads, _thread, _thread_open, _until,
 )
 from tests.ui.test_agent_conversation import ui_agent  # noqa: F401  (the fixture)
-from tests.ui.views import tick
 
 ANCHOR = date(2026, 8, 8)
 
@@ -185,12 +184,10 @@ def test_check_again_goes_when_the_agent_answered_and_comes_back_with_a_new_repl
     expect(page.locator(f"{PILLS} {AGAIN}")).to_have_count(0)  # and it does not come back by itself
 
     # The person writes on the second again: it waits for the agent once more.
-    tick(page)
-    page.locator(f'{BODY} {MARK}[data-thread-id="{second}"]').click()
-    card = _card(page)
-    card.locator('[data-role="comment-field"]').fill("Say which date.")
+    reply = _thread_open(page, second)
+    reply.fill("Say which date.")
     page.keyboard.press("Enter")
-    expect(card.locator('[data-role="comment-message"]')).to_have_count(3, timeout=10000)
+    expect(page.locator(KIT).get_by_text("Say which date.")).to_be_visible(timeout=10000)
     expect(page.locator(f"{PILLS} {AGAIN}")).to_have_text("Check again", timeout=10000)
 
 
@@ -218,8 +215,8 @@ def test_a_message_that_did_not_go_leaves_check_again_on_the_page(ui_agent: UiSe
 
 def test_an_open_list_stays_open_when_the_last_open_comment_is_resolved(ui_agent: UiSession) -> None:
     """The pill changes its words in place, and a list that is open stays open: with the list open, the agent answers and
-    resolves the last open comment during its turn, and when the turn is over the pill reads "2 resolved" and the list
-    shows both resolved comments."""
+    resolves the last open comment during its turn, and when the turn is over the pill reads "2 resolved" and the kit's list
+    is still open."""
     session = ui_agent
     page = session.page
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
@@ -233,20 +230,15 @@ def test_an_open_list_stays_open_when_the_last_open_comment_is_resolved(ui_agent
     _hand_over(page)
     expect(page.locator(".circle-field")).to_have_attribute("data-state", "working", timeout=10000)
     count.click()
-    listed = page.locator(LIST)
-    expect(listed).to_be_visible(timeout=10000)
-    expect(listed.locator('[data-role="doc-comments-row"]')).to_have_count(2)
+    expect(count).to_have_attribute("aria-expanded", "true", timeout=10000)
+    expect(page.locator(KIT).get_by_text("Can this move to Thursday?")).to_be_visible()
 
     _say(session, last, "Moved to Thursday.", "agent")
     with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
         core_comments.set_resolved(conn, owner=OWNER, thread_id=last, resolved=True)
     expect(page.locator('[data-role="circle-answer"]')).to_be_visible(timeout=15000)
     expect(count).to_have_text("2 resolved", timeout=10000)
-    expect(listed).to_be_visible()
-    rows = listed.locator('[data-role="doc-comments-row"]')
-    expect(rows).to_have_count(2)
-    assert rows.evaluate_all("els => els.map((el) => el.dataset.threadId)") == [old, last]
-    expect(listed).to_contain_text("Resolved")
+    expect(count).to_have_attribute("aria-expanded", "true")
 
 
 def test_a_double_press_on_check_again_hands_over_once(ui_agent: UiSession) -> None:

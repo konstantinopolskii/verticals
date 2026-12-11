@@ -76,6 +76,27 @@ async function getJson<T>(path: string): Promise<T | null> {
   }
 }
 
+/** A comment as the server gives it to the kit: a thread's first message carries the thread, replies point at it. */
+interface ServerComment {
+  id: string
+  parent: string | null
+  side?: string
+  state?: string
+  created?: string
+}
+
+function countedFromServer(list: ServerComment[]): KitThread[] {
+  const last = new Map<string, ServerComment>()
+  for (const c of list) {
+    const root = c.parent ?? c.id
+    const kept = last.get(root)
+    if (!kept || String(c.created ?? '') >= String(kept.created ?? '')) last.set(root, c)
+  }
+  return list.filter((c) => c.parent === null).map((c) => ({
+    id: c.id, open: c.state !== 'done', answered: last.get(c.id)?.side === 'agent',
+  }))
+}
+
 function counted(raw: RawThread[]): KitThread[] {
   return raw.filter((t) => !t.archived).map((t) => {
     const said = (t.messages ?? []).filter((m) => !m.deleted)
@@ -194,14 +215,14 @@ export function kitActedOnThisInput(): boolean {
   return actedOn === inputs
 }
 
-/** Shows the kit again with what the server has now: after the agent was asked to look at the comments (Check again),
- *  its answers come at once rather than at the kit's next look. A comment being written keeps its kit. */
-export function reloadComments(): void {
-  if (!up || commentKit.drafting) return
-  const again = up
-  takeDown()
-  wanted = again
-  queue = queue.then(settle, settle)
+/** Counts again from what the server has now: after the agent was asked to look at the comments (Check again), what
+ *  it answered and resolved counts at once. The kit's own list catches up at its next look (every 20 seconds), so a list
+ *  or a comment open in it stays as it is. */
+export async function reloadComments(): Promise<void> {
+  const target = commentKit.target
+  if (!target) return
+  const list = await getJson<{ comments: ServerComment[] }>(`/api/kit/comments?page=${encodeURIComponent(target)}`)
+  if (list && commentKit.target === target) commentKit.threads = countedFromServer(list.comments)
 }
 
 /** The list of comments, from the count on the goal or above the document. */
