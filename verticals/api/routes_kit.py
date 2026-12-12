@@ -17,8 +17,7 @@ here every comment is `anchor: "page"`, `kind: "data"` and nobody's team note. `
 microseconds, one length for every comment, because the widget orders comments by comparing these strings.
 
 **A person's reply reopens a closed thread**, because the widget shows it reopened the moment it is sent; without this,
-the widget's next read of the list would close the thread again under the reader's eyes (Claude's decision, from the
-widget's own code).
+the widget's next read of the list would close the thread again under the reader's eyes.
 
 **Voice** is on when the data folder and the recogniser are both there (`verticals/voice/records.py`, asked by `GET
 /api/kit/voice`). A record's file is kept under the data folder, its message waits with an empty body in state
