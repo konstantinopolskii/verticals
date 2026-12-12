@@ -46,7 +46,7 @@ body (`audio/wav`, `audio/webm`, `audio/mp4` or `audio/ogg`, at most 10 MB), ans
 wakes it may answer `503` with `Retry-After` in seconds; the server asks again. `tools/voice-recogniser/` holds two ready
 ones:
 
-- `worker.js`: on your own Cloudflare account, Whisper on Workers AI. See its header for `wrangler deploy` and the key.
+- `worker.mjs`: on your own Cloudflare account, Whisper on Workers AI. See its header for `wrangler deploy` and the key.
 - `local.py`: on your own computer, Whisper through `faster-whisper`. See its header.
 
 ## Updating the kit
