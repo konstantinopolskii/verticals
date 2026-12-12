@@ -1,5 +1,6 @@
 /* The shell's window keys: privacy, Alt while dragging (the drag's listeners live here because a card arms a drag in any
    view, so arm and release live in the one lifetime that spans them all), Esc and ⌘[ / ⌘]. */
+import { kitActedOnThisInput } from './commentKit'
 import { store } from '../store'
 import { isPrivacyHotkey, togglePrivacy } from './privacy'
 import { agentChat } from './agentChat'
@@ -56,6 +57,7 @@ function onShellKey(event: KeyboardEvent): void {
     return
   }
   if (event.key !== 'Escape' || event.isComposing || event.repeat) return
+  if (kitActedOnThisInput()) return // the comment kit closed something with it (lib/commentKit.ts)
   const target = event.target instanceof HTMLElement ? event.target : null
   if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
   if (store.state.drag.id || store.state.drag.pending || store.state.drag.settling) return

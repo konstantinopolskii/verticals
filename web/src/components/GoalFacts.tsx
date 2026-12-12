@@ -1,6 +1,6 @@
 /* One line of facts under an opened goal's title: its date, its size for a week or day
    goal, its open comments and the way to the agent, in that order. Each fact is also the control that changes it: the date
-   opens the schedule popup, the size its editor, the comments their sidebar (D255). "Discuss with agent" is the one action,
+   opens the schedule popup, the size its editor, the comments their list (lib/commentKit.ts). "Discuss with agent" is the one action,
    so it is the one black word. */
 import type { Ref as ReactRef } from 'react'
 import { computed } from '../reactivity'
@@ -8,6 +8,7 @@ import { SchedulePopover } from './SchedulePopover'
 import { ShotSizeFields } from '../kit-ext/shot-size-fields/ShotSizeFields'
 import { store } from '../store'
 import { agentChat as agentChatState } from '../lib/agentChat'
+import { closeCommentList, commentKit, openCommentCount, openCommentList } from '../lib/commentKit'
 import { plannedPeriodLabel } from '../lib/schedule'
 import { MONTH_NAMES, type VerticalScale } from '../lib/periods'
 import { fallthrough } from '../bind'
@@ -41,14 +42,11 @@ export const GoalFacts = tracked(function GoalFacts(raw: Props & Record<string, 
     })
     const sized = computed(() => goal.value?.vertical === 'week' || goal.value?.vertical === 'day')
 
-    const commentCount = computed(() => store.unresolvedCommentCount('goal', props.id))
-    const commentsOpenHere = computed(() => {
-      const c = store.state.comments
-      return c.open && c.targetType === 'goal' && c.targetId === props.id
-    })
+    const commentCount = computed(() => openCommentCount(`goal/${props.id}`))
+    const commentsOpenHere = computed(() => commentKit.list && commentKit.target === `goal/${props.id}`)
     function toggleComments(): void {
-      if (commentsOpenHere.value) store.closeCommentsPanel()
-      else store.openCommentsPanel('goal', props.id)
+      if (commentsOpenHere.value) closeCommentList()
+      else openCommentList()
     }
 
     /* Only where an agent exists. */

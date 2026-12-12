@@ -48,6 +48,7 @@ from verticals.models import (
     Board,
     CommentMessage,
     CommentThread,
+    CommentVoice,
     Doc,
     DocLink,
     DocRevision,
@@ -580,8 +581,24 @@ class ResolveCommentRequest(_ForbidExtra):
     resolved: bool
 
 
+#: Where a voice record's sound is served (`api/routes_kit.py`), the address both comment shapes give it.
+VOICE_SRC = "/api/kit/voice/{id}"
+
+
+def voice_to_json(v: CommentVoice) -> dict:
+    """A voice record as the comment kit plays it: its address, length (one decimal, as the widget shows it; the column
+    is a `real`) and how far its words are."""
+    return {"src": VOICE_SRC.format(id=v.id), "dur": round(v.dur, 1), "state": v.state}
+
+
 def comment_message_to_json(m: CommentMessage) -> dict:
-    return {"id": m.id, "author": m.author, "body": m.body, "created_at": m.created_at}
+    """The comment kit's three (021) ride every message: `edited_at` and `voice` are null when there is none, and
+    `agent_name` is null for a person and for an agent's message written before it was kept."""
+    return {
+        "id": m.id, "author": m.author, "body": m.body, "created_at": m.created_at,
+        "edited_at": m.edited_at, "agent_name": m.agent_name,
+        "voice": voice_to_json(m.voice) if m.voice is not None else None,
+    }
 
 
 def comment_thread_to_json(t: CommentThread) -> dict:
@@ -637,4 +654,6 @@ __all__ = [
     "ResolveCommentRequest",
     "comment_message_to_json",
     "comment_thread_to_json",
+    "VOICE_SRC",
+    "voice_to_json",
 ]

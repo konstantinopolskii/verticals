@@ -6,13 +6,13 @@ import { DocsView } from './components/DocsView'
 import { SearchBar, type SearchBarApi } from './components/SearchBar'
 import { DocCheck } from './components/DocCheck'
 import { FieldNotice } from './components/FieldNotice'
-import { CommentsPanel } from './components/CommentsPanel'
 import { DevPanelContainer } from './components/DevPanelContainer'
 import { WindowStack } from './components/WindowStack'
 import { AgentConversation } from './components/AgentConversation'
 import { AgentTag } from './components/AgentTag'
 import { CardDnd } from './components/CardDnd'
 import './lib/look'
+import './lib/commentField'
 import { store } from './store'
 import { agentChat } from './lib/agentChat'
 import { useAppLifetime } from './lib/appLifetime'
@@ -70,7 +70,6 @@ export const App = tracked(function App() {
         </div>
       </div>
       <div id="dropdownPortal" aria-live="off"></div>
-      <CommentsPanel />
       <DevPanelContainer />
     </CardDnd>
   )

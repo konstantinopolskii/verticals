@@ -409,6 +409,12 @@ _APP_ONLY_ROUTES: set[tuple[str, str]] = {
     # its history. The agent's delete also lands in the trash, but taking back the agent's mistake is the person's call
     # through the page; an MCP twin waits for the day the agent has a reason to undo.
     ("POST", "/api/goals/{id}/restore"),
+    # The comment kit (`routes_kit.py`): the widget's own addresses for a person's comments. Writing and resolving have
+    # their twins already (`/api/comments*` with `comment_add`/`comment_resolve`, rows in capabilities.json); editing,
+    # deleting and speaking are the person's own pen, which an agent's message never takes (`core/comment_edits.py`).
+    ("POST", "/api/kit/comments"), ("POST", "/api/kit/comments/{id}/done"), ("POST", "/api/kit/comments/{id}/reopen"),
+    ("POST", "/api/kit/comments/{id}/edit"), ("POST", "/api/kit/comments/{id}/delete"),
+    ("POST", "/api/kit/voice"), ("POST", "/api/kit/voice/live"),
 }
 
 # capabilities.json's `mcp_args` values are placeholders (`"<title>"`, `"<id>"`, ...), not literal

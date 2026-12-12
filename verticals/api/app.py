@@ -40,10 +40,12 @@ from verticals.api.routes_comments import router as comments_router
 from verticals.api.routes_docs import router as docs_router
 from verticals.api.routes_events import router as events_router
 from verticals.api.routes_goals import router as goals_router
+from verticals.api.routes_kit import router as kit_router
 from verticals.api.routes_morning import router as morning_router
 from verticals.api.routes_privacy import router as privacy_router
 from verticals.api.routes_sources import router as sources_router
 from verticals.api.routes_tags import router as tags_router
+from verticals.core.comment_voice import MAX_PHRASE_BYTES, MAX_RECORD_BYTES
 from verticals.db.pool import open_pool
 from verticals.db.runner import read_version
 from verticals.sources.scheduler import Timer
@@ -54,6 +56,10 @@ logger = logging.getLogger("verticals.api")
 # body is ever deserialised (AC-201). 200 nodes at the per-field caps already exceeds this, so
 # it binds first on a runaway nested `create` — the 413 never lets pydantic see the bytes.
 MAX_BODY_BYTES = 1024 * 1024
+
+# The two paths whose body is sound, not JSON (`api/routes_kit.py`): a voice record up to 10 MB, one phrase of a call up
+# to 2 MB. Their own bound replaces the outer one for exactly these paths; every other route keeps 1 MB.
+_BODY_LIMITS: dict[str, int] = {"/api/kit/voice": MAX_RECORD_BYTES, "/api/kit/voice/live": MAX_PHRASE_BYTES}
 
 # `core.goals.delete`'s own docstring (S-16): "a lock this call cannot acquire before the
 # caller's own lock_timeout — set on conn by the caller, never by this function." The same
@@ -132,10 +138,11 @@ class BodySizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
+        limit = _BODY_LIMITS.get(scope.get("path", ""), MAX_BODY_BYTES)
         declared = next(
             (v for k, v in scope.get("headers", ()) if k == b"content-length"), None
         )
-        if declared is not None and declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+        if declared is not None and declared.isdigit() and int(declared) > limit:
             await _send_413(send)
             return
 
@@ -146,7 +153,7 @@ class BodySizeLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 seen += len(message.get("body", b""))
-                if seen > MAX_BODY_BYTES:
+                if seen > limit:
                     raise _BodyTooLarge()
             return message
 
@@ -182,6 +189,7 @@ def create_app(cfg: config.Config) -> FastAPI:
     app.include_router(docs_router)
     app.include_router(events_router)
     app.include_router(goals_router)
+    app.include_router(kit_router)
     app.include_router(morning_router)
     app.include_router(privacy_router)
     app.include_router(sources_router)

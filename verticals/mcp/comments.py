@@ -41,6 +41,11 @@ Error mapping needs no custom table here: every `core/comments.py` refusal is al
 closed `VerticalError` types (`NotFound`/`ValidationError`), and `tools.py::call_tool`'s own
 `except VerticalError` renders every one of them the same way it renders every other tool's
 refusal.
+
+**Which agent wrote it** (`021_comment_kit.sql`). `comment_add` also stamps `agent_name`, from the
+name the agent's MCP client gave in its handshake (`server.py` reads it; `agent_name_for` maps it)
+— never an argument, for the same reason `author` is not one. A reader sees "Claude" or "Codex"
+beside the words instead of a bare "agent".
 """
 
 from __future__ import annotations
@@ -58,8 +63,10 @@ from verticals.core.comments import (
     MAX_ANCHOR_SUFFIX_CHARS,
     MAX_MESSAGE_BODY_BYTES,
 )
+from verticals.core.comments import MAX_AGENT_NAME_CHARS
 from verticals.core.docs import MAX_PATH_CHARS
 from verticals.core.errors import ValidationError
+from verticals.core.field_rules import is_control
 from verticals.core.idem import MAX_CLIENT_TOKEN_CHARS
 from verticals.models import CommentMessage, CommentTarget, CommentThread, Doc, UnresolvedThread
 from verticals.mcp.shapes import ok
@@ -145,12 +152,12 @@ COMMENT_RESOLVE_SCHEMA: dict[str, Any] = {
 TOOLS: tuple[types.Tool, ...] = (
     types.Tool(
         name="comments",
-        description="List comment threads. goal_id or doc (id or path, trailing '.md' read as a path) scopes to one target's own threads. With neither: every unresolved thread for the owner — the agent worklist — each carrying a target descriptor (what goal or doc it is about) so you never need a second call to orient yourself.",
+        description="List comment threads. goal_id or doc (id or path, trailing '.md' read as a path) scopes to one target's own threads. With neither: every unresolved thread for the owner — the agent worklist — each carrying a target descriptor (what goal or doc it is about) so you never need a second call to orient yourself. Deleted comments are left out; a message carries edited_at, agent_name and voice (a voice record's dur and state; its words become the body once they come).",
         input_schema=COMMENTS_LIST_SCHEMA,
     ),
     types.Tool(
         name="comment_add",
-        description="Start a new thread (goal_id or doc, optionally an anchor selecting text within the body) or reply into an existing one (thread_id — goal_id/doc/anchor are refused together with it, since a reply already belongs to its own thread). Every message this tool writes is stamped author='agent'.",
+        description="Start a new thread (goal_id or doc, optionally an anchor selecting text within the body) or reply into an existing one (thread_id — goal_id/doc/anchor are refused together with it, since a reply already belongs to its own thread). Every message this tool writes is stamped author='agent', and agent_name from your MCP client's name.",
         input_schema=COMMENT_ADD_SCHEMA,
     ),
     types.Tool(
@@ -170,7 +177,14 @@ TOOLS: tuple[types.Tool, ...] = (
 
 
 def _message_dict(m: CommentMessage) -> dict[str, Any]:
-    return {"id": m.id, "author": m.author, "body": m.body, "created_at": m.created_at.isoformat()}
+    """`api/schemas.py::comment_message_to_json`'s twin, but a voice record is only its length and state: an agent
+    reads its words in `body` and has no use for the sound's address."""
+    return {
+        "id": m.id, "author": m.author, "body": m.body, "created_at": m.created_at.isoformat(),
+        "edited_at": m.edited_at.isoformat() if m.edited_at else None,
+        "agent_name": m.agent_name,
+        "voice": {"dur": round(m.voice.dur, 1), "state": m.voice.state} if m.voice else None,
+    }
 
 
 def _thread_dict(t: CommentThread) -> dict[str, Any]:
@@ -196,6 +210,22 @@ def _unresolved_dict(u: UnresolvedThread) -> dict[str, Any]:
     """The worklist row shape: a thread plus WHAT it is about, in one dict — the module
     docstring's own "never a second call to orient yourself"."""
     return {**_thread_dict(u.thread), "target": _target_dict(u.target)}
+
+
+def agent_name_for(client_name: object) -> str | None:
+    """The name a reader sees beside an agent's words, from its MCP client's own (`clientInfo.name` of the handshake):
+    any name with "claude" in it is "Claude", with "codex" "Codex" (their clients call themselves `claude-code`,
+    `codex-mcp-client` and the like), and any other is kept as given, on one line, at most `MAX_AGENT_NAME_CHARS`. `None`
+    when the client gave none."""
+    if not isinstance(client_name, str):
+        return None
+    name = "".join(ch for ch in client_name if not is_control(ch)).strip()
+    lowered = name.lower()
+    if "claude" in lowered:
+        return "Claude"
+    if "codex" in lowered:
+        return "Codex"
+    return name[:MAX_AGENT_NAME_CHARS].rstrip() or None
 
 
 def _resolve_doc(conn: psycopg.Connection, *, owner: str, ref: str) -> Doc:
@@ -236,13 +266,17 @@ def handle_comments(conn: psycopg.Connection, owner: str, args: dict[str, Any]) 
     return ok(f"{len(unresolved)} unresolved thread(s)", {"threads": [_unresolved_dict(u) for u in unresolved]})
 
 
-def handle_comment_add(conn: psycopg.Connection, owner: str, args: dict[str, Any]) -> types.CallToolResult:
+def handle_comment_add(
+    conn: psycopg.Connection, owner: str, args: dict[str, Any], client_name: str | None = None
+) -> types.CallToolResult:
+    """`client_name` is the calling MCP client's own name (`tools.py`'s `_CLIENT_HANDLERS`), never an argument."""
     thread_id = args.get("thread_id")
     goal_id = args.get("goal_id")
     doc_ref = args.get("doc")
     anchor = args.get("anchor")
     body = args["body"]
     client_token = args.get("client_token")
+    agent_name = agent_name_for(client_name)
 
     if thread_id is not None:
         if goal_id is not None or doc_ref is not None or anchor is not None:
@@ -252,7 +286,8 @@ def handle_comment_add(conn: psycopg.Connection, owner: str, args: dict[str, Any
                 field="thread_id",
             )
         added = core_comments.add_message(
-            conn, owner=owner, thread_id=thread_id, body=body, author="agent", client_token=client_token
+            conn, owner=owner, thread_id=thread_id, body=body, author="agent", client_token=client_token,
+            agent_name=agent_name,
         )
         text = f"Replied in thread [{thread_id}]"
         if added.replayed:
@@ -272,6 +307,7 @@ def handle_comment_add(conn: psycopg.Connection, owner: str, args: dict[str, Any
         author="agent",
         anchor=anchor,
         client_token=client_token,
+        agent_name=agent_name,
     )
     text = f"Created thread [{created.thread.id}]"
     if created.replayed:

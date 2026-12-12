@@ -32,7 +32,6 @@ import { createGoalDelete, SAMPLE_TAG } from './lib/goalDelete'
 import { noteOccurrence } from './lib/repeatSteps'
 import { trackedWrites } from './lib/trackedWrites'
 import { createDocsView, createInitialDocsState, type DocsState } from './lib/docsView'
-import { createCommentsPanel, createInitialCommentsState, type CommentsState } from './lib/comments'
 import { isoDate, localDate } from './lib/schedule'
 import { recaptureRowRects, scheduleOrdering, type DragState } from './lib/drag'
 import { createDragActions } from './lib/dragActions'
@@ -92,7 +91,6 @@ interface State {
   goalDetailLoading: boolean
   activeView: 'verticals' | 'inbox' | 'docs'
   docs: DocsState // D250 WP-3: the whole Docs view slice, owned/typed by `lib/docsView.ts`.
-  comments: CommentsState // WP-B: the comments panel slice, owned/typed by `lib/comments.ts`.
   /** D233: the selected value's id (a parentless life-vertical goal), or null for the whole
    *  board. Single-select on purpose (KK ruling 2026-08-15). Every board load carries it. */
   valueFilter: string | null
@@ -122,7 +120,6 @@ const state = reactive<State>({
   searchTruncated: false,
   activeView: 'verticals',
   docs: createInitialDocsState(),
-  comments: createInitialCommentsState(),
   valueFilter: null,
   openGoalId: null,
   openGoalVertical: null,
@@ -721,12 +718,6 @@ const docsView = createDocsView(state, {
   setView,
 })
 
-// WP-B: `lib/comments.ts` owns the whole comments-panel slice; same spread-not-destructure shape
-// as `docsView` above, for the same reason.
-const commentsPanel = createCommentsPanel(state, {
-  reportError: (err) => toast(messageForError(err)),
-})
-
 export const store = {
   state,
   columns,
@@ -776,5 +767,4 @@ export const store = {
   clearSearch,
   setView,
   ...docsView,
-  ...commentsPanel,
 }

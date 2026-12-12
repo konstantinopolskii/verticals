@@ -18,6 +18,15 @@ let mcpURL = "http://127.0.0.1:\(mcpPort)/mcp"
 let releasesAPI = URL(string: UserDefaults.standard.string(forKey: "ReleasesAPI")
     ?? "https://api.github.com/repos/konstantinopolskii/verticals/releases/latest")!
 
+// MEDIA_DECISION
+/// The microphone, for a call that leaves voice comments (docs/design/comments-kit.md): only the board's own page gets it,
+/// and macOS asks the person once (NSMicrophoneUsageDescription in bundle.py). The camera and any other page are refused.
+func mediaDecision(scheme: String, host: String, port: Int, type: WKMediaCaptureType, ui: URL) -> WKPermissionDecision {
+    let own = scheme == ui.scheme && host == ui.host && port == ui.port
+    return own && type == .microphone ? .grant : .deny
+}
+// END_MEDIA_DECISION
+
 // The page runs under the transparent title bar, which leaves the press there to the page; this
 // gives it back to the window: drag moves it, double click acts as the system setting says.
 final class WebView: WKWebView {
@@ -648,6 +657,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return decisionHandler(.cancel)
         }
         decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(mediaDecision(scheme: origin.protocol, host: origin.host, port: origin.port, type: type, ui: uiURL))
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

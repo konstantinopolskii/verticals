@@ -10,6 +10,7 @@ import { isoDate, localDate, periodKeyFor } from '../lib/schedule'
 import { playSound } from '../lib/sound'
 import { store, todayIso } from '../store'
 import { agentChat as agentChatState } from '../lib/agentChat'
+import { commentOnWhole } from '../lib/commentKit'
 import { PopoverEngine, type PopoverTriggerSlot } from './PopoverEngine'
 import { RepeatPopover } from './RepeatPopover'
 import { OpenInMenu } from './OpenInMenu'
@@ -106,6 +107,12 @@ export const GoalCardTools = tracked(function GoalCardTools(raw: Props & Record<
       void store.updateGoal(props.id, { tags: tags.value.filter((t) => t !== tag) })
     }
 
+    /** A comment on the whole goal: the way in when it has no comments yet, so no count to open them by (lib/commentKit.ts). */
+    function comment() {
+      closeMenu()
+      commentOnWhole()
+    }
+
     function remove() {
       playSound('goal_deleted')
       void store.removeGoal(props.id)
@@ -114,7 +121,7 @@ export const GoalCardTools = tracked(function GoalCardTools(raw: Props & Record<
     exposeTo(props.expose, { openMenu })
     return {
       trigger, open, showAgent, discuss, startWork, fixedSameVerticalParent, repeatVertical, showReschedule, onOpen, onClose,
-      closeMenu, step, tomorrow, nextWeek, moveToInbox, moveTo, tags, addTag, removeTag, remove,
+      closeMenu, step, tomorrow, nextWeek, moveToInbox, moveTo, tags, addTag, removeTag, comment, remove,
     }
   })
 
@@ -132,6 +139,12 @@ export const GoalCardTools = tracked(function GoalCardTools(raw: Props & Record<
     const tags = s.tags.value
     return (
       <div className="goal-actions__content" data-role="goal-actions-menu">
+        {open ? (
+          <div className="goal-actions__section" data-menu-section="comment">
+            <button type="button" role="menuitem" className="dropdown__item goal-actions__item" data-menu-item="comment" data-key="m"
+              onClick={s.comment}><span>Comment</span><MenuKey label="M" /></button>
+          </div>
+        ) : null}
         {s.showAgent.value ? (
           <div className="goal-actions__section" data-menu-section="agent" role="group" aria-label="Agent">
             <p className="goal-actions__heading" aria-hidden="true">Agent</p>

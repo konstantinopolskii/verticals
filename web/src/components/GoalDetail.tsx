@@ -10,7 +10,7 @@ import { GoalDetailEditor } from './GoalDetailEditor'
 import { GoalLinks } from './GoalLinks'
 import { store } from '../store'
 import { internalLinkOf, renderBodyElement, serializeBodyElement } from '../lib/bodyMarkdown'
-import { useCommentAnchoring } from '../lib/commentAnchoring'
+import { claimComments, kitActedOnThisInput } from '../lib/commentKit'
 import { onBeforeQuit } from '../lib/beforeQuit'
 import { MONTH_NAMES } from '../lib/periods'
 import { leaveRoom, roomFor } from '../lib/columnRoom'
@@ -54,6 +54,7 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
         )
         if (event.key === 'Escape') {
           if (hosted || store.state.drag.id !== null || store.state.drag.settling) return // Esc in a drag cancels only the drag
+          if (kitActedOnThisInput()) return // it closed a comment or the list of them: the goal stays open
           event.preventDefault()
           store.goUp() // up one level; at the first level, close
         }
@@ -64,9 +65,9 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
         if (store.state.openGoalId === null || inWindow()) return
         const target = event.target as HTMLElement | null
         if (!target) return
-        // The comments panel, the open goal's steps and a view's tag over the circle are not a press outside: the panel
-        // lives at App's level, and the tag closes the goal itself when its click changes the view.
-        if (target.closest('#goal-detail, #dropdownPortal, [data-goal-id], [data-open-region], [data-role="comments-panel"], .circle-tag')) return
+        // The comments, the open goal's steps and a view's tag over the circle are not a press outside: the comment kit lives
+        // at the page's level (lib/commentKit.ts), and the tag closes the goal itself when its click changes the view.
+        if (target.closest('#goal-detail, #dropdownPortal, [data-goal-id], [data-open-region], kk-comments, .circle-tag')) return
         requestClose()
       }
 
@@ -101,13 +102,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
       const moreLines = ref(0)
       const folded = computed(() => moreLines.value > 0 && !bodyExpanded.value && !editingBody.value)
       const moreLabel = computed(() => `${moreLines.value} more ${moreLines.value === 1 ? 'line' : 'lines'}`)
-
-      const anchoring = useCommentAnchoring({
-        bodyEl: bodyInputEl,
-        editing: editingBody,
-        targetType: 'goal',
-        targetId: () => goal.value?.id ?? null,
-      })
 
       /** A paragraph that is one link to a document and nothing else is a document the agent linked: it leaves the notes
        *  for the links. A link inside a sentence stays a link. */
@@ -146,7 +140,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
           if (bodyInputEl.value && !editingBody.value) {
             renderBody(bodyInputEl.value, body)
             measureBodyLength()
-            anchoring.paintHighlights()
           }
         })
       }
@@ -198,11 +191,20 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
           openList.value = null
           fitted = false
           bodySessionId = null
-          // The facts line's open-comment count needs this goal's comments whether or not the panel was ever opened.
-          if (id) void store.loadCommentsFor('goal', id)
-          else store.closeCommentsPanel()
         },
       )
+      // The goal's comments are on its notes while they show: the comment kit marks their words and keeps the count the
+      // facts line shows (lib/commentKit.ts).
+      let releaseComments: (() => void) | null = null
+      watch(
+        () => goal.value?.id,
+        (id) => {
+          releaseComments?.()
+          releaseComments = id ? claimComments(`goal/${id}`, `[data-comment-scope="goal/${id}"]`) : null
+        },
+        { immediate: true },
+      )
+      onBeforeUnmount(() => releaseComments?.())
       watch(
         () => goal.value?.body,
         () => {
@@ -215,8 +217,8 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
       )
 
       function onBodyClick(event: MouseEvent) {
-        // A highlighted quote opens its thread instead of starting an edit.
-        if (anchoring.onBodyClick(event)) return
+        // Words with a comment open it instead of starting an edit: the kit took this click first.
+        if (kitActedOnThisInput()) return
         const link = (event.target as HTMLElement).closest('a')
         // Read-mode anchor clicks stay links and never enter edit mode.
         if (link && !editingBody.value) {
@@ -228,8 +230,10 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
           return
         }
         if (link) event.preventDefault()
-        // A click that just produced a comment selection (mouseup ran first) is a drag to select, not a caret click.
-        if (!editingBody.value && !anchoring.pendingSelection.value) startBodyEdit()
+        // A click that leaves words selected is a drag to select them, for a comment, not a caret click.
+        const selected = window.getSelection()
+        const selecting = !!selected && !selected.isCollapsed && !!bodyInputEl.value?.contains(selected.anchorNode)
+        if (!editingBody.value && !selecting) startBodyEdit()
       }
 
       function startBodyEdit() {
@@ -240,7 +244,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
         bodySessionPersisted = goal.value.body
         bodyExpanded.value = true
         editingBody.value = true
-        anchoring.clearForEdit()
         void nextTick(() => {
           if (!bodyInputEl.value) return
           resetBodyHistory(bodyInputEl.value)
@@ -272,7 +275,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
         editingBody.value = false
         bodySessionId = null
         measureBodyLength()
-        anchoring.paintHighlights()
       }
 
       function cancelBodyEdit() {
@@ -290,7 +292,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
         editingBody.value = false
         bodySessionId = null
         measureBodyLength()
-        anchoring.paintHighlights()
         // A debounce may already have reached storage. Escape reverts the entire session there too.
         if (cancelledId && bodySessionPersisted !== bodySessionStart) {
           void store.updateGoal(cancelledId, { body: bodySessionStart }, true)
@@ -448,7 +449,7 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
       }
 
       return {
-        goal, loading, rootEl, bodyInputEl, editingBody, bodyExpanded, PREVIEW_PX, folded, moreLabel, anchoring,
+        goal, loading, rootEl, bodyInputEl, editingBody, bodyExpanded, PREVIEW_PX, folded, moreLabel,
         onBodyClick, links, docLines, openList, shortDate,
       }
     })()
@@ -457,7 +458,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
   })
 
   const goal = s.goal.value
-  const selection = s.anchoring.pendingSelection.value
   const notes = (
       <div className="goal-detail-inline__clip">
         <div className="goal-detail__drawer-plane">
@@ -483,12 +483,13 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
                   inline
                 >
                   {/* `is-selectable`: the app's global `user-select: none` would block the read-mode drag-select that
-                      captures a comment's quote. */}
+                      starts a comment on its words. */}
                   <div
                     ref={bindRef(s.bodyInputEl)}
                     className={cx('goal-detail__body is-selectable', { 'goal-detail__body--collapsed': s.folded.value })}
                     style={sx({ '--goal-body-preview-height': `${s.PREVIEW_PX}px` })}
                     data-cap="edit-body"
+                    data-comment-scope={`goal/${goal.id}`}
                     data-placeholder="Notes"
                     tabIndex={0}
                     role="textbox"
@@ -499,8 +500,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
                     spellCheck="false"
                     translate="no"
                     onClick={(event) => s.onBodyClick(event.nativeEvent)}
-                    onMouseDown={() => s.anchoring.onBodyMouseDown()}
-                    onMouseUp={() => s.anchoring.onBodyMouseUp()}
                   ></div>
                   {s.folded.value ? (
                     <button
@@ -511,19 +510,6 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
                         s.bodyExpanded.value = true
                       }}
                     >{s.moreLabel.value}</button>
-                  ) : null}
-                  {/* Selecting body text offers this, at the selection's own bounding box. */}
-                  {selection ? (
-                    <button
-                      type="button"
-                      className="goal-detail__comment-selection"
-                      data-cap="comment-selection"
-                      style={sx({ left: `${s.anchoring.selectionButtonPos.value.x}px`, top: `${s.anchoring.selectionButtonPos.value.y}px` })}
-                      onMouseDown={(event) => {
-                        event.preventDefault()
-                        s.anchoring.commitSelectionToComment()
-                      }}
-                    >Comment</button>
                   ) : null}
                   <GoalLinks goalId={goal.id} goalTitle={goal.title} body={goal.body} docs={s.links.value}
                     inWindow={store.state.openGoalVertical === 'window'} />

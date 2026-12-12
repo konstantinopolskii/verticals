@@ -1,0 +1,8 @@
+// The Worker in worker.mjs (see its header): Whisper on Workers AI, on your own Cloudflare account.
+{
+  "name": "vertical-voice",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": false }
+}
