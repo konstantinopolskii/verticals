@@ -17,6 +17,9 @@ let mcpURL = "http://127.0.0.1:\(mcpPort)/mcp"
 // `-ReleasesAPI <url>` on the command line points the updater elsewhere (tests).
 let releasesAPI = URL(string: UserDefaults.standard.string(forKey: "ReleasesAPI")
     ?? "https://api.github.com/repos/konstantinopolskii/verticals/releases/latest")!
+// Every release, the dev builds among them: what the updater reads with Developer Builds on.
+let allReleasesAPI = URL(string: UserDefaults.standard.string(forKey: "ReleasesAPI")
+    ?? "https://api.github.com/repos/konstantinopolskii/verticals/releases")!
 
 // The page runs under the transparent title bar, which leaves the press there to the page; this
 // gives it back to the window: drag moves it, double click acts as the system setting says.
@@ -544,6 +547,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: updates
 
+    @objc func toggleDeveloperBuilds(_ sender: Any?) { updater.setDeveloperBuilds(!updater.developerBuilds) }
+
     // The answer comes in the title bar, so a check from the menu bar icon opens the window.
     @objc func checkForUpdatesNow(_ sender: Any?) {
         if !window.isVisible { showWindow(nil) }
@@ -726,6 +731,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let updates = item("Check for Updates…", #selector(checkForUpdatesNow(_:)), "")
         updates.target = self
         app.addItem(updates)
+        let developerBuilds = item("Developer Builds", #selector(toggleDeveloperBuilds(_:)), "")
+        developerBuilds.target = self
+        developerBuilds.toolTip = "Also update to the builds made between releases"
+        app.addItem(developerBuilds)
         app.addItem(.separator())
         app.addItem(item("Hide Verticals", #selector(NSApplication.hide(_:)), "h"))
         app.addItem(.separator())
@@ -810,6 +819,7 @@ extension AppDelegate: NSMenuItemValidation {
     // The checkmark is read when the menu opens, so it follows macOS while the person has not chosen.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleReduceMotion(_:)) { item.state = reduceMotion ? .on : .off }
+        if item.action == #selector(toggleDeveloperBuilds(_:)) { item.state = updater?.developerBuilds == true ? .on : .off }
         if item.action == #selector(chooseAppearance(_:)) {
             item.state = item.representedObject as? String == appearanceChoice ? .on : .off
         }
