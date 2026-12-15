@@ -1,4 +1,5 @@
-// Updates from the repository's GitHub releases (desktop/README.md, "Releases and updates"). A newer
+// Updates from the repository's GitHub releases (desktop/README.md, "Releases and updates"); with Developer
+// Builds ticked in the Verticals menu, from the dev builds made between them too. A newer
 // release downloads in the background into <state>/updates and installs when Verticals quits, when its
 // window is closed and no agent is answering, or at once from Restart in the title bar. Only a check asked for from the menu answers out loud.
 import Cocoa
@@ -223,14 +224,27 @@ struct UpdateError: LocalizedError {
         return (summary, notes)
     }
 
-    func latestRelease() async throws -> Release? {
-        struct Wire: Decodable {
-            struct Asset: Decodable { let name: String; let browserDownloadUrl: URL; let size: Int64; let digest: String? }
-            let tagName: String
-            let body: String?
-            let assets: [Asset]
+    struct Wire: Decodable {
+        struct Asset: Decodable { let name: String; let browserDownloadUrl: URL; let size: Int64; let digest: String? }
+        let tagName: String
+        let body: String?
+        let assets: [Asset]
+        var version: String { tagName.hasPrefix("v") ? String(tagName.dropFirst()) : tagName }
+    }
+
+    /// GitHub answers with one release, or with every release when dev builds are wanted: the highest version wins.
+    nonisolated static func newest(_ data: Data) throws -> Wire? {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        if let all = try? decoder.decode([Wire].self, from: data) {
+            return all.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
         }
-        var request = URLRequest(url: releasesAPI)
+        return try decoder.decode(Wire.self, from: data)
+    }
+
+    func latestRelease() async throws -> Release? {
+        let api = developerBuilds ? allReleasesAPI : releasesAPI
+        var request = URLRequest(url: api)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
@@ -247,9 +261,7 @@ struct UpdateError: LocalizedError {
         case let code:
             throw UpdateError("GitHub answered \(code).")
         }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let wire = try decoder.decode(Wire.self, from: data)
+        guard let wire = try Self.newest(data) else { return nil }
         func download(_ name: String) -> Download? {
             wire.assets.first { $0.name == name }.map { asset in
                 Download(url: asset.browserDownloadUrl, size: asset.size,
@@ -259,9 +271,8 @@ struct UpdateError: LocalizedError {
         guard let full = download("Verticals.zip") else {
             throw UpdateError("Release \(wire.tagName) has no Verticals.zip.")
         }
-        let version = wire.tagName.hasPrefix("v") ? String(wire.tagName.dropFirst()) : wire.tagName
         let words = Self.words(wire.body ?? "")
-        return Release(version: version, summary: words.summary, notes: words.notes, full: full,
+        return Release(version: wire.version, summary: words.summary, notes: words.notes, full: full,
                        lite: download("Verticals-lite.zip"), info: wire.assets.first { $0.name == "release.json" }?.browserDownloadUrl)
     }
 
@@ -374,6 +385,17 @@ struct UpdateError: LocalizedError {
     }
 
     // MARK: the person's choices
+
+    static let developerBuildsKey = "DeveloperBuilds"
+    var developerBuilds: Bool { UserDefaults.standard.bool(forKey: Self.developerBuildsKey) }
+
+    /// Dev builds were switched on or off: a download made under the other choice goes, and a check answers out loud.
+    func setDeveloperBuilds(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.developerBuildsKey)
+        discardDownload()
+        update { $0 = UpdateState(skipped: $0.skipped) }
+        Task { await check(manual: true) }
+    }
 
     func skip() {
         discardDownload()

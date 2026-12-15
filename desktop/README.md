@@ -96,6 +96,8 @@ board and MCP are running, and has:
 - A link `verticals://goal/<id>` — the app is registered for the `verticals` scheme: a click on one in Terminal or
   Codex brings the window forward and opens that task (`board/#goal/<id>`); a link in the board's own page does the same.
 - Open at Login — a login item (`SMAppService`); at login Vertical starts in the menu bar only.
+- Developer Builds, in the Verticals menu only — also update to the dev builds made between releases (see "Releases
+  and updates").
 - Restart Verticals — quits as Quit does and opens the app again on the same page; with an update downloaded it is
   the title bar's Restart. Also in the Verticals menu.
 - Quit Verticals — the only way, with ⌘Q, to stop the board and MCP.
@@ -206,6 +208,15 @@ A line above the list is what gets better for the person, in a few words: the ap
 the Update button. Without it the release installs at quit without a word, for fixes only. The `- `
 items are the notes in the card. Headings, comments and other lines stay on the release page.
 
+A dev build is `main` between two releases, for the people who work on Vertical:
+`gh workflow run desktop-release.yml -f build=dev`. The same workflow, with the same upgrade check, publishes it at once
+as a GitHub pre-release with the merged PRs' titles as its text. Its version is the latest release's with a fourth
+number, 0.7.1.1, 0.7.1.2 and so on, so the next release, 0.7.2, is newer than every dev build before it. An app takes
+dev builds only with Verticals → Developer Builds ticked: it then reads every release instead of the latest one and
+updates to the highest version, dev build or not, the same way as to a release. The click checks at once and drops a
+download made under the other choice. Unticked, the app stays on the dev build it has until a newer release comes;
+nothing goes back to an older version. A dev build is the same app on the same board, and its migrations stay.
+
 Updates never interrupt work:
 
 - The app asks the GitHub API for the latest release at launch and every 6 hours. A newer one
@@ -237,7 +248,7 @@ Updates never interrupt work:
   app and says why in the title bar.
 
 This needs the repository to be public: the app sends no GitHub token. For testing,
-`-ReleasesAPI <url>` points the check elsewhere and `-StateDir <path>` keeps the data apart (both
+`-ReleasesAPI <url>` points the check elsewhere (its answer may be one release or a list of them) and `-StateDir <path>` keeps the data apart (both
 also work as `defaults write` keys, so a relaunched app keeps them).
 
 The database survives an update three ways:
