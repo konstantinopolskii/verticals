@@ -421,11 +421,7 @@ def _handle_outline(conn: psycopg.Connection, owner: str, args: dict[str, Any]) 
         # to harvest here — the evidence map stays empty rather than silently keying off a
         # different node set than the one actually printed.
         md = core_markdown.goal_map(conn, owner=owner, id=args.get("id"), depth=depth)
-        return types.CallToolResult(
-            content=[types.TextContent(type="text", text=md)],
-            structured_content={"evidence": {}},
-            is_error=False,
-        )
+        return ok(md, {"evidence": {}})
 
     if "id" not in args:
         raise ValidationError("id is required for every mode except 'map'", field="id")
@@ -441,11 +437,7 @@ def _handle_outline(conn: psycopg.Connection, owner: str, args: dict[str, Any]) 
     # the one structured field WP-33 adds beside it, keyed by the ids already inline in the text
     # — unaffected by `mode`, since every mode keeps every node line, id inline, verbatim.
     summaries = core_evidence.summaries_for(conn, owner=owner, ids=_OUTLINE_ID_RE.findall(md))
-    return types.CallToolResult(
-        content=[types.TextContent(type="text", text=md)],
-        structured_content={"evidence": summaries},
-        is_error=False,
-    )
+    return ok(md, {"evidence": summaries})
 
 
 def _handle_search(conn: psycopg.Connection, owner: str, args: dict[str, Any]) -> types.CallToolResult:

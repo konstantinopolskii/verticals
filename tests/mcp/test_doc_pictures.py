@@ -54,9 +54,11 @@ def test_doc_get_of_a_report_returns_its_words_and_placeholders_and_is_small(f2_
     for result in (created, by_id, by_path):
         assert result.is_error is False, result.content[0].text if result.content else result
         assert result.structured_content["doc"]["body"] == READ
-        # Small on the wire, in both the structured part and the text part, whatever the pictures weigh.
+        # Small on the wire, in both the structured part and the text part, whatever the pictures weigh. The text part is a
+        # short line and the structured part again as JSON.
         assert len(json.dumps(result.structured_content)) < 1500, len(json.dumps(result.structured_content))
-        assert sum(len(c.text) for c in result.content) < 300
+        assert len(result.content[0].text) < 300 and json.loads(result.content[1].text) == result.structured_content
+        assert all("base64" not in c.text and "data:image" not in c.text for c in result.content)
         assert "base64" not in json.dumps(result.structured_content) and "data:image" not in json.dumps(result.structured_content)
     assert by_id.structured_content["doc"]["linked_goals"] == []
     # A past revision is read the same way.
