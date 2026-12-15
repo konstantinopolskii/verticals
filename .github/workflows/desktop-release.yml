@@ -78,7 +78,7 @@ jobs:
       - name: Tools
         run: |
           brew install postgresql@16 uv
-          uv python install 3.12
+          uv python install 3.12.16
 
       - name: UI
         run: |
