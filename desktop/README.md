@@ -227,7 +227,12 @@ Updates never interrupt work:
   signature check then proves the result is the release byte for byte, and anything off falls back
   to `Verticals.zip`. `.pyc` files are built hash-based, so an unchanged runtime builds to the same
   bytes; a new Python, PostgreSQL or dependency changes the fingerprint and the next update is the
-  whole app. The release workflow runs `desktop/macos/lite_check.py` against the previous release.
+  whole app. The dependencies are the versions and hashes in `desktop/macos/requirements.txt`, the ones
+  `pyproject.toml` names and everything they bring, and the workflow names Python's exact version, so a package
+  released between two builds does not change the runtime. After a change to `pyproject.toml`'s dependencies, or to take
+  newer versions (`--upgrade`), write the file again:
+  `uv pip compile pyproject.toml --generate-hashes --python-version 3.12 --python-platform aarch64-apple-darwin --no-annotate -o desktop/macos/requirements.txt`.
+  PostgreSQL is Homebrew's current 16. The release workflow runs `desktop/macos/lite_check.py` against the previous release.
   The zip is checked against the asset's sha256, then the bundle id, the version and the
   signature. A failed background check shows nothing and comes back later (15 min, doubling up to
   6 h).
