@@ -51,7 +51,7 @@ from pathlib import Path
 import httpx2
 import psycopg
 import pytest
-from mcp import ClientSession
+from mcp import ClientSession, types
 from mcp.client.stdio import StdioServerParameters, get_default_environment, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
@@ -204,13 +204,15 @@ async def open_mcp_stdio(
     extra_env: dict[str, str] | None = None,
     label: str = "run",
     server_args: tuple[str, ...] = (),
+    client_info: types.Implementation | None = None,
 ) -> AsyncIterator[tuple[ClientSession, StdioStreams]]:
     """A real, already-`initialize()`d `ClientSession` against a real
     `python -m verticals.mcp.server` subprocess, plus byte-exact stdout/stderr capture (module
     docstring). `server_args` exists for exactly one caller — the stream-hygiene suite's stray-
     print plant, which needs to run a *different* command line than the shipped entrypoint
     without ever touching shipped source (`-c` inline script instead of `-m verticals.mcp.server`);
-    every other caller leaves it empty.
+    every other caller leaves it empty. `client_info` names the client in the handshake, as an agent's own MCP client
+    names itself (`claude-code`, `codex-mcp-client`); the SDK's default otherwise.
     """
     stdout_path = tmp_path / f"{label}.stdout.raw"
     stderr_path = tmp_path / f"{label}.stderr.log"
@@ -220,7 +222,7 @@ async def open_mcp_stdio(
     params = StdioServerParameters(command="/bin/sh", args=["-c", shell_cmd], env=env, cwd=str(REPO_ROOT))
     with open(stderr_path, "w") as errlog:
         async with stdio_client(params, errlog=errlog) as (read, write):
-            async with ClientSession(read, write) as session:
+            async with ClientSession(read, write, client_info=client_info) as session:
                 await session.initialize()
                 yield session, StdioStreams(stdout_path=stdout_path, stderr_path=stderr_path)
 
@@ -304,7 +306,9 @@ def mcp_http_subprocess(
 
 
 @asynccontextmanager
-async def open_mcp_http_session(server: McpHttpServer) -> AsyncIterator[ClientSession]:
+async def open_mcp_http_session(
+    server: McpHttpServer, *, client_info: types.Implementation | None = None
+) -> AsyncIterator[ClientSession]:
     """A real, already-`initialize()`d `ClientSession` over streamable-http, bearer-authed —
     `httpx2` (not plain `httpx`) because that is the concrete client type
     `mcp.client.streamable_http.streamable_http_client`'s own `http_client=` parameter is typed
@@ -320,7 +324,7 @@ async def open_mcp_http_session(server: McpHttpServer) -> AsyncIterator[ClientSe
     client = httpx2.AsyncClient(headers={"Authorization": f"Bearer {server.token}"}, timeout=10.0)
     async with client:
         async with streamable_http_client(server.url, http_client=client) as (read, write):
-            async with ClientSession(read, write) as session:
+            async with ClientSession(read, write, client_info=client_info) as session:
                 await session.initialize()
                 yield session
 

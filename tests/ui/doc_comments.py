@@ -1,8 +1,8 @@
-"""The shared parts of the two suites for comments in a document's text (docs/design/doc-comments-inline.md):
-`test_doc_comments_inline.py` (the words, the card, the count and the list) and `test_doc_check_again.py` (Check again, what
-the agent rewrote, and what waits for it). The selectors, the sample texts, and the helpers that make a document and its
-threads through `verticals.core` (as `test_comments_panel.py` does), open the document as a person opens it, select words
-in it, and wait on the server."""
+"""The shared parts of the suites for comments in a document's text: `test_doc_check_again.py` (Check again, what the agent
+rewrote, and what waits for it) and the document cases of `test_comments_kit.py`. The comments themselves run on the comment
+kit (docs/design/comments-kit.md), which draws in an open shadow root that Playwright's locators reach. The selectors, the
+sample texts, and the helpers that make a document and its threads through `verticals.core`, open the document as a person
+opens it, comment on words in it, and wait on the server."""
 
 from __future__ import annotations
 
@@ -22,12 +22,10 @@ DOC = '.vt-window[data-window="doc"]'
 BODY = f"{DOC} [data-role='doc-body']"
 FRONT_BODY = '.vt-window--front [data-role="doc-body"]'
 PANE_BODY = '[data-cap="docs"] [data-role="doc-body"]'
-CARD = '[data-role="comment-card"]'
-MARK = "mark.comment-highlight"
+KIT = "kk-comments"
 PILLS = '[data-role="doc-check"]'
 COUNT = '[data-role="doc-comments-count"]'
 AGAIN = '[data-role="doc-check-again"]'
-LIST = '[data-role="doc-comments-list"]'
 FOOT = 168  # the window's white fade at rest (WindowStack.vue): the text stands above it
 SHORT = (
     "The release moves the sample board to its new look. We ship the field first, then the windows, then the documents.\n\n"
@@ -68,8 +66,8 @@ def _open(page: Page, doc_id: str) -> None:
 
 
 def _select(page: Page, phrase: str, where: str = FRONT_BODY) -> None:
-    """Selects `phrase` in the open document's text and lets the app read it as it reads a drag's end (`mouseup`), as
-    `test_comments_panel.py::_select_phrase` does. `where` is the text's own selector: the front window's, or Documents'."""
+    """Selects `phrase` in the open document's text, as a drag leaves it; the kit sees the selection change and opens the
+    comment's field. `where` is the text's own selector: the front window's, or Documents'."""
     page.evaluate(
         """([phrase, where]) => {
              const container = document.querySelector(where)
@@ -79,7 +77,6 @@ def _select(page: Page, phrase: str, where: str = FRONT_BODY) -> None:
                const idx = node.textContent.indexOf(phrase)
                if (idx !== -1) {
                  window.getSelection().setBaseAndExtent(node, idx, node, idx + phrase.length)
-                 container.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }))
                  return
                }
              }
@@ -89,22 +86,33 @@ def _select(page: Page, phrase: str, where: str = FRONT_BODY) -> None:
     )
 
 
-def _card(page: Page):
-    """The card once it stands; the clock moves on so a press inside it is not dropped (`views.tick`)."""
-    card = page.locator(CARD)
-    expect(card).to_be_visible(timeout=10000)
+def _kit_ready(page: Page) -> None:
+    page.wait_for_function("() => window.kkComments && window.kkComments.mode === 'server'", timeout=15000)
+    page.evaluate("() => window.kkComments.ready")
+
+
+def _thread_open(page: Page, thread_id: str):
+    """A thread opened as a click on its words opens it (the kit's own `thread()`), and the field to reply in it."""
+    _kit_ready(page)
     tick(page)
-    return card
+    assert page.evaluate("(id) => window.kkComments.thread(id)", thread_id), f"no thread {thread_id} in the kit"
+    reply = page.locator(KIT).get_by_placeholder("Reply").first
+    expect(reply).to_be_visible(timeout=10000)
+    return reply
 
 
 def _comment_on(page: Page, phrase: str, words: str, where: str = FRONT_BODY) -> None:
-    """The owner's way: select the words, press Comment, write, Enter."""
+    """The owner's way: select the words, write in the field that opens, Enter; done once the kit has it."""
+    _kit_ready(page)
     _select(page, phrase, where)
-    page.locator('[data-cap="comment-selection"]').click()
-    card = _card(page)
-    card.locator('[data-role="comment-field"]').fill(words)
+    field = page.locator(f"{KIT} textarea").first
+    expect(field).to_be_visible(timeout=10000)
+    field.fill(words)
     page.keyboard.press("Enter")
-    expect(page.locator(CARD)).to_have_count(0, timeout=10000)
+    page.wait_for_function(
+        "(words) => window.kkComments.threads().some((t) => t.messages.some((m) => m.body === words))", arg=words,
+        timeout=10000,
+    )
 
 
 def _server_threads(session: UiSession, doc_id: str) -> list[dict]:

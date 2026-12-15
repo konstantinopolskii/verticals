@@ -135,11 +135,14 @@ def server_factory(f2_dsn: str, tmp_path: Path):
     clone and refuses clean against an unmigrated one (`api/app.py`'s own boot-refusal path).
     stdout/stderr go to a file, not a `PIPE` — 500 concurrent requests (S-46) can write enough
     log output to deadlock an unread pipe, and a file survives the process for `_wait_healthy`'s
-    own diagnostics either way."""
+    own diagnostics either way.
+
+    `extra_env` adds settings on top, for a scenario whose server needs one the common case leaves
+    unset (`tests/http/test_kit_voice.py`: the data folder and the recogniser)."""
     counter = 0
 
     @contextmanager
-    def _make(owner: str = TEST_OWNER) -> Iterator[Server]:
+    def _make(owner: str = TEST_OWNER, extra_env: dict[str, str] | None = None) -> Iterator[Server]:
         nonlocal counter
         counter += 1
         port = _free_port()
@@ -160,6 +163,7 @@ def server_factory(f2_dsn: str, tmp_path: Path):
             # SERVER_APP_NAME below.
             PGAPPNAME=SERVER_APP_NAME,
         )
+        env.update(extra_env or {})
         with open(log_path, "w") as logfile:
             proc = subprocess.Popen(
                 [sys.executable, "-m", "verticals.api.app"],

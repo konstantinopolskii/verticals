@@ -6,7 +6,7 @@
 // new text has is lit. A passage the agent cut leaves nothing to light.
 import { reactive } from '../reactivity'
 import { renderBodyElement } from './bodyMarkdown'
-import { wrapRange, type FlatTextNode } from './commentAnchor'
+import { wrapRange, type FlatTextNode } from './textMarks'
 
 export const REWRITTEN_CLASS = 'doc-rewritten'
 
@@ -178,7 +178,7 @@ export function lightRewritten(container: HTMLElement, before: string): void {
   renderBodyElement(probe, before)
   const now = blocksOf(container)
   const ranges = changedRanges(blocksOf(probe).map((block) => block.text), now.map((block) => block.text))
-  // Last place first in each block: a split shortens the node to the part before it (commentAnchor.ts::wrapRange).
+  // Last place first in each block: a split shortens the node to the part before it (textMarks.ts::wrapRange).
   for (const range of ranges.reverse()) {
     wrapRange(now[range.block]!.nodes, range.start, range.end, () => {
       const mark = container.ownerDocument.createElement('mark')

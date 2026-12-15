@@ -22,6 +22,18 @@
   visibility: hidden;
   transition: opacity var(--vt-dur-fade) ease-out, visibility 0s linear var(--vt-dur-fade);
 }
+/* The field is the comment's (lib/commentField.ts): on the right while a comment is written and after it, or, on a phone,
+   replaced in place by the comment's field. Gone from here at once, as the black shape flying with it takes its place, and
+   still able to take the focus that calls it back. */
+html[data-comment-field] .circle-field__shape { opacity: 0; pointer-events: none; }
+html[data-comment-field] .circle-tags { opacity: 0; pointer-events: none; }
+.comment-field-flight {
+  position: fixed;
+  z-index: 2147483000;
+  background: #000;
+  pointer-events: none;
+  will-change: left, top, width, height, border-radius;
+}
 /* Toasts stand above the circle and its tags. */
 .toast-stack[data-toast-stack] { bottom: calc(var(--vt-field-bottom) + 84px + 8px); }
 .circle-field__above {

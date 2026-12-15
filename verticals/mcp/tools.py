@@ -653,7 +653,6 @@ _HANDLERS: dict[str, Any] = {
     "doc_link": mcp_docs.handle_doc_link,
     "doc_unlink": mcp_docs.handle_doc_unlink,
     "comments": mcp_comments.handle_comments,
-    "comment_add": mcp_comments.handle_comment_add,
     "comment_resolve": mcp_comments.handle_comment_resolve,
     "privacy": mcp_privacy.handle_privacy,
     "sources": mcp_sources.handle_sources,
@@ -661,6 +660,8 @@ _HANDLERS: dict[str, Any] = {
 }
 # Handlers that are also told where the desktop app is (`Config.gateway_url`): the link of a session to a task is the app's to keep.
 _GATEWAY_HANDLERS: dict[str, Any] = {"session_link": mcp_session.handle_session_link, "quick_entry_binding": mcp_quick_entry.handle}
+# Handlers that are also told the calling MCP client's own name: a comment says which agent wrote it (mcp/comments.py).
+_CLIENT_HANDLERS: dict[str, Any] = {"comment_add": mcp_comments.handle_comment_add}
 
 
 # --- entrypoint --------------------------------------------------------------------------------
@@ -674,6 +675,7 @@ def call_tool(
     arguments: dict[str, Any] | None,
     gateway_url: str = "",
     record: list[dict[str, Any]] | None = None,
+    client_name: str | None = None,
 ) -> types.CallToolResult:
     """The one function `verticals/mcp/server.py` calls. Synchronous, matching `core/`'s own
     psycopg3-sync contract — the server offloads this to a thread (`anyio.to_thread.run_sync`),
@@ -686,6 +688,8 @@ def call_tool(
     (`verticals/mcp/answers.py`, docs/design/agent-answer-undo.md): a write is then bracketed by
     `core/answers.py`, and what it changed is appended to the list for the caller to keep once the
     transaction has committed. `None` for every other caller, which pays nothing for it.
+
+    `client_name` is the name the agent's MCP client gave in its handshake, when the server knows one.
     """
     schema = _SCHEMAS.get(name)
     if schema is None:
@@ -697,6 +701,8 @@ def call_tool(
         if name in _GATEWAY_HANDLERS:
             # Tells the desktop app, not the board: no answer of an agent follows it (`mcp/answers.py`'s WATCHED).
             result = _GATEWAY_HANDLERS[name](conn, owner, validated, gateway_url)
+        elif name in _CLIENT_HANDLERS:
+            result = _CLIENT_HANDLERS[name](conn, owner, validated, client_name)
         elif followed is None:
             result = _HANDLERS[name](conn, owner, validated)
         else:

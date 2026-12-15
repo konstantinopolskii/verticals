@@ -201,3 +201,56 @@ def test_008_upgrades_existing_unverticaled_rows_without_data_loss(fresh_db: str
             "FROM goals WHERE id = 'SYNLEG01'"
         ).fetchone()
     assert row == (None, "life", False, None)
+
+
+def test_021_keeps_every_comment_written_before_it(fresh_db: str) -> None:
+    """021 (the comment kit) only adds columns: every thread and message written before it reads back exactly as it was,
+    with the new columns NULL, and the two rules it brings (a voice state from a closed set, one message per record)
+    hold for the rows written after it."""
+    runner.run_up(fresh_db, to_version=20)
+    with psycopg.connect(fresh_db, autocommit=True) as conn:
+        conn.execute(  # a parked goal: the smallest row 008's `vertical_parked_together` takes
+            "INSERT INTO goals (id, owner, path, title, parked_from_vertical)"
+            " VALUES ('SYNKIT01', 'SYN-kit', '/SYNKIT01/', 'SYN commented', 'life')"
+        )
+        conn.execute(
+            "INSERT INTO comment_threads (id, owner, goal_id, anchor_quote, anchor_prefix, anchor_suffix, resolved_at)"
+            " VALUES ('SYNTHR01', 'SYN-kit', 'SYNKIT01', 'quoted words', 'before ', ' after', now()),"
+            "        ('SYNTHR02', 'SYN-kit', 'SYNKIT01', NULL, NULL, NULL, NULL)"
+        )
+        conn.execute(
+            "INSERT INTO comment_messages (thread_id, id, owner, author, body) VALUES"
+            " ('SYNTHR01', 'SYNMSG01', 'SYN-kit', 'human', 'a person wrote this'),"
+            " ('SYNTHR01', 'SYNMSG02', 'SYN-kit', 'agent', 'an agent answered'),"
+            " ('SYNTHR02', 'SYNMSG03', 'SYN-kit', 'human', 'a second thread')"
+        )
+        threads_before = dict(conn.execute("SELECT id, to_jsonb(t) FROM comment_threads t").fetchall())
+        messages_before = dict(conn.execute("SELECT id, to_jsonb(m) FROM comment_messages m").fetchall())
+
+    assert runner.run_up(fresh_db, to_version=21) == 1
+
+    with psycopg.connect(fresh_db, autocommit=True) as conn:
+        threads_after = dict(conn.execute("SELECT id, to_jsonb(t) FROM comment_threads t").fetchall())
+        messages_after = dict(conn.execute("SELECT id, to_jsonb(m) FROM comment_messages m").fetchall())
+        new_message_columns = {
+            "edited_at", "deleted_at", "agent_name", "voice_id", "voice_type", "voice_dur", "voice_state",
+        }
+        assert threads_after == {k: {**v, "deleted_at": None} for k, v in threads_before.items()}
+        assert messages_after == {
+            k: {**v, **dict.fromkeys(new_message_columns)} for k, v in messages_before.items()
+        }
+
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO comment_messages (thread_id, id, owner, author, body, voice_id, voice_state)"
+                " VALUES ('SYNTHR02', 'SYNMSG04', 'SYN-kit', 'human', '', 'vSYNVOICE0000000000000a', 'heard')"
+            )
+        conn.execute(
+            "INSERT INTO comment_messages (thread_id, id, owner, author, body, voice_id, voice_state)"
+            " VALUES ('SYNTHR02', 'SYNMSG05', 'SYN-kit', 'human', '', 'vSYNVOICE0000000000000b', 'pending')"
+        )
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            conn.execute(
+                "INSERT INTO comment_messages (thread_id, id, owner, author, body, voice_id, voice_state)"
+                " VALUES ('SYNTHR01', 'SYNMSG06', 'SYN-kit', 'human', '', 'vSYNVOICE0000000000000b', 'pending')"
+            )
