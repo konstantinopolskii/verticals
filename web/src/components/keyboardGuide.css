@@ -1,0 +1,47 @@
+.keyboard-guide { --keyboard-guide-muted: color-mix(in srgb, var(--color-text) 70%, var(--color-bg)); width: 760px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); box-sizing: border-box;
+  margin: auto; padding: 28px 32px 0; border: 0; border-radius: var(--vt-radius-window); overflow: auto;
+  background: var(--color-bg); color: var(--color-text); font: 400 15px/20px var(--font-body);
+  box-shadow: var(--vt-shadow-window); overscroll-behavior: contain; }
+.keyboard-guide::backdrop { background: rgb(var(--vt-surface-rgb, 255 255 255) / 65%); backdrop-filter: blur(5px); }
+.keyboard-guide__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.keyboard-guide__head h2 { margin: 0; font: 600 28px/1.2 var(--font-body); letter-spacing: -.015em; }
+.keyboard-guide__head button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0;
+  border-radius: 50%; background: transparent; color: var(--keyboard-guide-muted, var(--color-text-muted)); cursor: pointer; }
+.keyboard-guide__head button:hover { background: var(--color-bg-muted); }
+.keyboard-guide__head button:focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }
+.keyboard-guide__context { margin: 9px 0 26px; font-size: 14px; color: var(--keyboard-guide-muted, var(--color-text-muted)); }
+.keyboard-guide__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 46px; }
+.keyboard-guide__group + .keyboard-guide__group { margin-top: 22px; }
+.keyboard-guide__group h3 { margin: 0 0 8px; font: 600 14px/20px var(--font-body); color: var(--keyboard-guide-muted, var(--color-text-muted)); }
+.keyboard-guide__group dl, .keyboard-guide__binding dd { margin: 0; }
+.keyboard-guide__binding { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.keyboard-guide__keys { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; white-space: nowrap; }
+.keyboard-guide kbd { display: inline-grid; place-items: center; min-width: 25px; height: 25px; padding: 0 6px;
+  border-radius: 5px; background: var(--color-bg-muted); box-shadow: 0 1px 0 var(--color-border); color: var(--color-text);
+  font: 400 13px/1 var(--font-body); }
+.keyboard-guide__editing { margin: 24px 0 21px; padding-top: 18px; border-top: 1px solid var(--color-border);
+  color: var(--keyboard-guide-muted, var(--color-text-muted)); font-size: 13px; line-height: 26px; }
+.keyboard-guide__editing strong { font-weight: 500; color: var(--color-text); margin-right: 5px; }
+.keyboard-guide__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -32px;
+  padding: 15px 32px; border-top: 1px solid var(--color-border); font-size: 12px; color: var(--keyboard-guide-muted, var(--color-text-muted)); }
+.keyboard-guide__foot > span { display: flex; align-items: center; gap: 7px; }
+.keyboard-guide__editing kbd, .keyboard-guide__foot kbd { height: 22px; font-size: 11px; }
+/* The keys' place on the board wears the board's own highlights, never a frame: a column as tall as the window drew
+   two white lines down the board in dark mode. A goal takes its hover colour; a column lights its kind and its Add row,
+   where N and Enter create. */
+[data-keyboard-column]:focus-visible, .goal-card > .goal-card__row:focus-visible { outline: none; }
+.goal-card:not(.goal-card--detail-open, .goal-card--lifted):has(> .goal-card__row:focus-visible) > .goal-card__row::before { opacity: var(--goal-light-tint); transition: none; }
+/* A plan carried over takes the tint its hover takes on the box's own ground (carriedGroup.css). */
+.carried-group .goal-card:not(.goal-card--detail-open):has(> .goal-card__row:focus-visible) > .goal-card__row::before { opacity: var(--goal-light-tint, .7) !important; }
+[data-keyboard-column]:focus-visible .column-header__sub-label { color: rgb(var(--vt-foreground-rgb, 45 48 54) / 88%); }
+[data-keyboard-column]:focus-visible > .period-track > .period-slide:not([data-state="outgoing"]) .column-add-row {
+  background: rgb(var(--vt-foreground-rgb, 45 48 54) / 6%); color: rgb(var(--vt-foreground-rgb, 45 48 54) / 72%); }
+@media (max-width: 700px) {
+  .keyboard-guide { padding: 24px 20px 0; }
+  .keyboard-guide__head { align-items: flex-start; }
+  .keyboard-guide__head h2 { padding-top: 7px; min-width: 0; font-size: 23px; }
+  .keyboard-guide__head button { width: 44px; height: 44px; }
+  .keyboard-guide__context { font-size: 13px; }
+  .keyboard-guide__grid { grid-template-columns: 1fr; gap: 24px; }
+  .keyboard-guide__foot { margin: 0 -20px; padding: 14px 20px; flex-wrap: wrap; }
+}

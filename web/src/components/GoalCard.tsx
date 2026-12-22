@@ -3,12 +3,13 @@
    goal. The row arms the drag (lib/drag.ts through the store), the card and its list lift as one piece (lib/cardLift.ts)
    and carry the open goal's family light (lib/cardFamily.ts). Two roots, so nothing a parent passes falls through. */
 import type { KeyboardEvent as ReactKeyboardEvent, MemoExoticComponent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { computed, ref, watch } from '../reactivity'
+import { computed, nextTick, ref, watch } from '../reactivity'
 import { pressToDrag } from './CardDnd'
 import { KCard } from '../kit'
 import { useCompletionCelebration } from '../lib/completionCelebration'
+import { keyboardHelpOpen } from '../lib/keyboard'
 import { caretAt, useInlineTitleEdit } from '../lib/inlineTitleEdit'
-import { anyMenuOpen, menuGoalId, pointerOver, useCardLift, whenMenuCloses } from '../lib/cardLift'
+import { anyMenuOpen, menuGoalId, pointerOver, useCardLift, whenHandMoves, whenMenuCloses } from '../lib/cardLift'
 import { useGroupWash } from '../lib/goalWash'
 import { useCardDrag } from '../lib/cardDrag'
 import { withSlot, type SlotItem } from '../lib/reorderSlot'
@@ -187,7 +188,7 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
       commit: (next) => void store.updateGoal(props.id, { title: next }),
       input: inlineTitleInput,
     })
-    listen(inlineTitleInput, 'blur', () => title.commit())
+    listen(inlineTitleInput, 'blur', () => { if (!keyboardHelpOpen.value) title.commit() })
 
     function onTitlePress(event: MouseEvent) {
       if (isInlineDetailHost.value) title.start(caretAt(event))
@@ -205,10 +206,8 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
 
     const drag = useCardDrag(props, rootElement, listKids, childrenListEl)
 
-    /* The subgoals as drawn: none while folded, unless the card is a line of the open path; the drag's slot among them
-       while it is here. */
+    /* The subgoals as drawn, with the drag's slot among them while it is here. */
     const childItems = computed<(GoalItem | SlotItem)[]>(() => {
-      if (store.isCollapsed(props.id) && !isPathLine.value) return []
       const items = listKids.value.map((goal): GoalItem => ({ kind: 'goal', key: goal.id, goal }))
       return drag.slotHere.value ? withSlot(items) : items
     })
@@ -238,12 +237,12 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
 
     /** "Add…" at the end of an open goal's steps: the new step lives where its parent does, so it shows at once. */
     function onAddStep(title: string): void {
-      if (store.isCollapsed(props.id)) store.toggleCollapsed(props.id)
       void store.addDetailChild(title)
     }
     function onCardEnter(): void {
       if (inWindow.value) return
-      highlightFamily()
+      // After the keys took over, a card that slid under the still pointer lights only once the hand moves.
+      whenHandMoves(() => { if (rootElement()?.matches(':hover')) highlightFamily() })
       lift.enter()
       void store.ensureDetail(props.id) // a click here moves the board from its detail (lib/familyMotion.ts): fetch it ahead
     }
@@ -274,30 +273,29 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
       tools.value?.openMenu()
     }
     function onRowKeydown(event: ReactKeyboardEvent) {
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
+        || event.repeat || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+      if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return
       if (!['/', 'Slash', 'Enter', ' '].includes(event.key)) return
       // Slash is the card-level options shortcut even when focus currently sits on a descendant.
       // Enter/Space remain owned by that descendant so native control activation is unchanged.
       if (!['/', 'Slash'].includes(event.key) && fromControl(event.nativeEvent)) return
       event.preventDefault()
       if (event.key === 'Enter') title.start()
-      else if (event.key === ' ') onOpenDetail()
+      // Space on the open goal closes it the way Esc does; opening it again only redrew it.
+      else if (event.key === ' ') {
+        if (isInlineDetailHost.value) store.goUp()
+        else {
+          // As a click does: the card lifts and holds its lift, so it stays lit through the opening's move, over the veil.
+          lift.keyHold()
+          void nextTick(onOpenDetail)
+        }
+      }
       else tools.value?.openMenu()
     }
     function onSearchOpen(event: ReactMouseEvent): void {
       event.stopPropagation()
       onOpenDetail()
-    }
-
-    /* "Show N subtasks" while folded, "Hide" while shown; never on a line of the open path, which lists its steps. */
-    const subtasksToggle = computed(() => {
-      const count = props.children.length
-      const collapsed = store.isCollapsed(props.id)
-      if (!count || isPathLine.value || !(showChildren.value || collapsed)) return null
-      return { collapsed, label: `${collapsed ? 'Show' : 'Hide'} ${count} ${count === 1 ? 'subtask' : 'subtasks'}` }
-    })
-    function onToggleSubtasks(event: ReactMouseEvent): void {
-      event.stopPropagation()
-      store.toggleCollapsed(props.id)
     }
 
     const cardClass = computed(() => {
@@ -356,8 +354,7 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
       titleParts, filterContext, cardStyle, cardRoot, rowEl, childrenListEl, isParent, hasMilestone, onToggle,
       isInlineDetailHost, isPathLine, familyLit, lightMove, showChildren, growList, foldList, completionLayer,
       completionMedia, completionActive, tools, inlineTitleInput, title, onTitlePress, onMenuOpenChange, drag, childItems,
-      lift, onAddStep, onRowClick, onRowContextMenu, onRowKeydown, onSearchOpen, subtasksToggle, onToggleSubtasks,
-      cardClass, rowClass, listClass, listStyle,
+      lift, onAddStep, onRowClick, onRowContextMenu, onRowKeydown, onSearchOpen, cardClass, rowClass, listClass, listStyle,
     }
   })
 
@@ -367,7 +364,6 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
   const isCombineTarget = s.drag.isCombineTarget.value
   const familyLit = s.familyLit.value
   const filterContext = s.filterContext.value
-  const toggle = s.subtasksToggle.value
   const css = !familyMovingNow.value
 
   return (
@@ -435,15 +431,6 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
               <button type="button" data-role="search-open" className="goal-card__search-open" onClick={s.onSearchOpen}>Open</button>
             ) : null}
             {contextLabel ? <p className="goal-card__meta">{contextLabel}</p> : null}
-            {toggle ? (
-              <button
-                type="button"
-                className="goal-card__subtasks-toggle"
-                data-role="subtasks-toggle"
-                aria-expanded={!toggle.collapsed}
-                onClick={s.onToggleSubtasks}
-              >{toggle.label}</button>
-            ) : null}
             <Transition name="goal-part" css={css}>{isInlineDetailHost ? <GoalFacts id={id} /> : null}</Transition>
           </div>
           <GoalCardTools
