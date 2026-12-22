@@ -20,11 +20,6 @@ export interface BoardViewState {
   restChainId: string | null
 }
 
-// No list under a card folds by hand any more: a step's date decides whether it shows on the board or inside its parent
-// (docs/design/checklist-steps.md). The Hide / Show subtasks toggle that came before it saved the lists it folded on the
-// device; they go with it.
-try { localStorage.removeItem('verticals:collapsed-subtasks') } catch { /* no storage here: nothing was saved */ }
-
 /** Header click: expand this column, collapsing whichever was expanded; a second click on the
  *  expanded column returns the board to all-compact. */
 export function toggleExpandedColumn(view: BoardViewState, vertical: string): void {
@@ -99,6 +94,18 @@ export function setHoverChain(view: BoardViewState, id: string | null): void {
   }
   hoverRestTimer = setTimeout(rest, HOVER_REST_MS)
   hoverRestWatch = whenPointerRests(rest)
+}
+
+/** The keys took over: the light of the goal under the pointer goes at once, with no grace. */
+export function dropHoverChain(view: BoardViewState): void {
+  restToken++
+  for (const timer of [hoverClearTimer, hoverRestTimer]) if (timer !== null) clearTimeout(timer)
+  hoverClearTimer = null
+  hoverRestTimer = null
+  hoverRestWatch?.()
+  hoverRestWatch = null
+  view.hoverChainId = null
+  view.restChainId = null
 }
 
 /** A card's family line — itself, every ancestor, every descendant — as one id set. Pure

@@ -1,8 +1,12 @@
 /* The circle and the field (SearchBar.tsx): docs/design-handoff S1.P1, S1.P2, S2.P3, S2.P4. */
+/* The circle stands 24 px over the window's bottom, or over a phone's keyboard (lib/keyboardInset.ts). Everything that
+   stands on the circle counts from `--vt-field-bottom`, so all of it rises with the keyboard as one. */
+@property --vt-keyboard { syntax: '<length>'; inherits: true; initial-value: 0px; }
+:root { --vt-field-bottom: calc(24px + var(--vt-keyboard)); }
 .circle-field {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: var(--vt-field-bottom);
   z-index: 300;
   display: flex;
   flex-direction: column;
@@ -11,8 +15,15 @@
   pointer-events: none;
   font-family: var(--font-body);
 }
+/* Put away with ⌘\ or Ctrl+\ (lib/fieldHidden.ts), the way a field notice hides it (fieldNotice.css): it fades where it
+   stands, and `visibility` takes it out of the pointer's and the keys' reach. */
+.circle-field[data-hidden] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--vt-dur-fade) ease-out, visibility 0s linear var(--vt-dur-fade);
+}
 /* Toasts stand above the circle and its tags. */
-.toast-stack[data-toast-stack] { bottom: calc(24px + 84px + 8px); }
+.toast-stack[data-toast-stack] { bottom: calc(var(--vt-field-bottom) + 84px + 8px); }
 .circle-field__above {
   position: relative;
   display: flex;
@@ -288,7 +299,7 @@
 /* Under the pointer (docs/design/field-hover.md): the resting circle only widens, 84 to 116 px, and keeps its round ends; its
    line grows from 3 × 24 to 5 × 46 px, stays upright and keeps its round ends; the pointer shows, as over any button. It
    comes at once: the timings above are the ones the way back takes, so settling takes 200 ms on the app's ease-out token and
-   nothing else about the circle moves. The sizes are `--vt-field-hover-*` in style.css; the buttons above grow in
+   nothing else about the circle moves. The sizes are `--vt-field-hover-*` in tokens.css; the buttons above grow in
    CircleTags.tsx. */
 @media (hover: hover) and (pointer: fine) {
   .circle-field[data-pointed] .circle-field__shape {
@@ -322,3 +333,8 @@
 .circle-field[data-holding] .circle-field__words { opacity: 0; }
 @keyframes circle-caption-fade { from { opacity: 0; } }
 @keyframes circle-caption-fade-out { to { opacity: 0; } }
+
+@media (prefers-color-scheme: dark) {
+  /* Keep the field's black identity visible against the dark board. */
+  .circle-field__surface { box-shadow: 0 0 0 1px rgb(255 255 255 / 14%); }
+}

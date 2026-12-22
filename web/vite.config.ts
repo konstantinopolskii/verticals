@@ -1,5 +1,5 @@
-// Verticals frontend build. React components on the private kit's stylesheets
-// (@konstantinopolskii/design-system, vendored — see web/vendor/; src/kit draws its markup) and its own store on
+// Verticals frontend build. React components on the design system's stylesheets
+// (src/design; src/kit draws its markup) and its own store on
 // MobX (src/reactivity.ts): no router, no CSS framework.
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
     build: {
       // Keep the artifact deterministic and easy to serve statically (nginx, WP-29).
       outDir: 'dist',
+      rollupOptions: { input: { main: 'index.html', quickEntry: 'quick-entry.html' } },
       assetsDir: 'assets',
     },
     server: { proxy },

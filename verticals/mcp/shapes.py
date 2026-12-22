@@ -4,11 +4,14 @@ WP-33 pushed that module past S-90a's 750-line cap. Same seam rule applies (no r
 and the two result constructors. `tools.py` (and `mcp/evidence.py`) import from here; nothing
 here imports back — one direction, no cycle.
 
-`content` is a short human-readable line, never a duplicate of `structured_content` — S-48's
-128KB board budget is the reason: the MCP envelope already wraps the same JSON as the larger
-wire, and mirroring the full payload into `content` too would roughly double it for no reader.
-`outline` is the one exception: its natural shape is text, so the markdown itself is the
-`content`, with no separate `structured_content` invented for it.
+`content` is two text blocks: a short human-readable line, then `structured_content` again as
+JSON, the copy the MCP spec asks a tool to send for clients that read only text. A client that
+reads `structured_content` hands its model one or the other, never both (Claude Code gives the
+model the structured object and leaves the text blocks out), so S-48's 128KB budget, measured on
+`structured_content`, is still the most any model reads; only the wire carries it twice.
+`outline`'s line is its markdown, the whole answer. The structured object carries the markdown
+too, as `outline`, because a client that reads the structured object reads nothing else; the JSON
+block leaves it out, so a client that reads only text reads the outline once.
 
 Card vs detail, matching `api/schemas.py::goal_to_card()` / `goal_to_detail()` field for field
 (§10-D9, S-33: "No card in the response carries `body`; each carries `body_chars`"). A card
@@ -26,6 +29,7 @@ nested inside a detail response), only the top-level goal gets the real `body`.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from mcp import types
@@ -132,10 +136,20 @@ def board_dict(b: Board) -> dict[str, Any]:
     }
 
 
-def ok(text: str, structured: Any) -> types.CallToolResult:
+def ok(text: str, structured: dict[str, Any], *, text_as: str | None = None) -> types.CallToolResult:
+    # `text_as`: the text is the answer itself (`outline`'s markdown), so the structured object carries it too, first,
+    # under that name; the JSON block after the text leaves it out.
+    whole = structured if text_as is None else {text_as: text, **structured}
     return types.CallToolResult(
-        content=[types.TextContent(type="text", text=text)], structured_content=structured, is_error=False
+        content=[types.TextContent(type="text", text=text), types.TextContent(type="text", text=json_text(structured))],
+        structured_content=whole,
+        is_error=False,
     )
+
+
+def json_text(structured: dict[str, Any]) -> str:
+    # `default=str`: a value JSON has no type for still reaches the text, and never fails a call whose write is done.
+    return json.dumps(structured, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
 def error_text(exc: VerticalError) -> str:

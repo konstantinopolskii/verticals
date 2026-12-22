@@ -19,7 +19,9 @@ launcher has its own ports, database, state directory and UI build.
   `codex app-server`), `mcp_proxy.py` (stdio → HTTP MCP relay for Codex), `prompt-intro.md`
   (the system prompt is this intro plus `.agents/skills/verticals-operator`, read at startup; the morning report's
   turn adds `prompt-morning.md` and `.agents/skills/verticals-morning-report`; `morning_flow.py` runs its turns: the
-  writing one, a second agent's check with `prompt-check.md`, and one fixing turn if a check fails),
+  writing one, a second agent's check with `prompt-check.md`, and one fixing turn if a check fails; the agent's
+  memory, `memory/AGENTS.md` and, in the morning report's turns, `memory/morning-report.md`, ends the prompt,
+  read at every turn and written by the owner and the agent: docs/design/agent-memory.md),
   `ui/assets/` (the agents' and models' marks). The conversation itself is drawn by the app
   (`web/src/lib/agentChat.ts`, `AgentConversation.tsx`). A conversation belongs to a goal when Discuss with agent began
   it, or when the agent makes its first goal in it: the gateway reads the new goal's id from what the `create` tool answers
@@ -34,9 +36,11 @@ launcher has its own ports, database, state directory and UI build.
   never a byte of what is in it, no model, no token. The gateway keeps each task's sessions in `chat-sessions.json`
   (`GET /__chat/sessions` is what the board polls), looks at their files every two seconds (a stat each), marks one that grew
   while Vertical wasn't driving it as "continued in Claude/Codex", and opens one where it lives (`POST /__chat/open`: a Codex
-  thread by `codex://threads/<id>`, a Claude session in Terminal by `claude --resume <id>` from its folder). A session begun
-  from a task starts with its link, `verticals://goal/<id>`; the MCP tool `session_link` (the MCP server is told where the
-  gateway is by `--gateway-url`) ties a session begun in Claude Code or Codex to a task, and it is the only way one is linked.
+  thread in the Codex app by `codex://threads/<id>`, a Claude session in the Claude app by `claude://resume?session=<id>`;
+  in Terminal by `claude --resume <id>` from its folder on a Mac without the Claude app, or when `agents.env` keeps Vertical's
+  Claude under another account's folder, which the Claude app does not read). A session begun from a task starts with its
+  link, `verticals://goal/<id>`; the MCP tool `session_link` (the MCP server is told where the gateway is by `--gateway-url`)
+  ties a session begun in Claude Code or Codex to a task, and it is the only way one is linked.
 - `chat/report_facts.py`, `chat/report_kind.py` and `chat/prompt-report.md` — what a report carries from the app
   (`GET /__report/facts`: the version, the Mac, and for a bug the last lines of `app.log`, `api.log` and `agent.log` with
   every word of the board left out), whether the words are a bug or a request (`POST /__chat/report-kind`), and what the
@@ -56,9 +60,19 @@ same saved setting as the developer panel. The chosen scale survives a reload an
 
 ## Appearance
 
-The window, title bar, update popover and page follow macOS light or dark appearance automatically.
-Changing appearance updates an open window immediately and keeps the current view and draft.
-There is no in-app theme switch or saved override.
+View → Appearance chooses System, Light or Dark. System follows macOS; Light or Dark is kept in the app's defaults
+(`Appearance`: `defaults delete app.verticals.desktop Appearance` hands it back to macOS). The window, title bar,
+update popover and page take the choice: the app sets its own appearance, and the page's `prefers-color-scheme`
+follows the web view's (`web/src/design/tokens.css`). A change updates an open window immediately and keeps the current view
+and draft.
+
+## Hide Completed Goals
+
+View → Hide Completed Goals (⇧⌘H) is a checkmark above Reduce Motion: with it on, the board leaves done goals out of its
+columns, steps under a goal too (docs/design/hide-completed.md). The page keeps the choice on this device
+(`web/src/lib/hideDone.ts`) and takes ⇧⌘H itself, so the keys work in a browser too and never reach the menu; the item
+asks the page to switch (`window.verticalsToggleHideDone`), and its tick shows what the page last reported through the
+`hideDone` message (`HideCompletedGoals` in the app's defaults).
 
 ## Reduce Motion
 
@@ -71,6 +85,15 @@ nothing there while no choice is made, so the page asks macOS as a browser does.
 `prefers-reduced-motion` obeys the answer: styles through `web/vite.config.ts`, which copies every such block under
 the switch, and scripts through `reducedMotion()` in `web/src/lib/motion.ts`. A column bounces at its ends
 (`overscroll-behavior: contain`) unless motion is reduced.
+
+## Morning Report
+
+Verticals → Morning Report is a checkmark under Check for Updates…, on until switched off. Off, this Mac no longer
+asks the agent for the day's report: no conversation starts at 07:00, and the "Morning report" task stays where it is
+(`ensureMorning` in `web/src/lib/morning.ts`). The page is what asks, so the page keeps the choice in its own storage
+(`web/src/lib/morningSwitch.ts`); the item asks the page to switch, and its tick shows what the page last said
+(`MorningReport` in the app's defaults). Switched back on, a day with no report yet gets it at the next look, within
+five minutes. A browser with the board open keeps a choice of its own.
 
 ## Menu bar
 
@@ -92,6 +115,10 @@ board and MCP are running, and has:
 - A link `verticals://goal/<id>` — the app is registered for the `verticals` scheme: a click on one in Terminal or
   Codex brings the window forward and opens that task (`board/#goal/<id>`); a link in the board's own page does the same.
 - Open at Login — a login item (`SMAppService`); at login Vertical starts in the menu bar only.
+- Developer Builds, in the Verticals menu only — also update to the dev builds made between releases (see "Releases
+  and updates").
+- Restart Verticals — quits as Quit does and opens the app again on the same page; with an update downloaded it is
+  the title bar's Restart. Also in the Verticals menu.
 - Quit Verticals — the only way, with ⌘Q, to stop the board and MCP.
 
 ## Which account the agents use
@@ -129,8 +156,28 @@ for the chat, an agent CLI: `claude` (signed in) and optionally `codex`.
    The first run creates `.local-verticals-desktop/` (venv with the dependencies, database with the
    sample board, token). Ctrl-C stops everything and keeps the data.
 
+   If `desktop/build/web` is missing and `web/node_modules` is there, the launcher builds it this way itself.
+
 Ports: UI 8288, API 8299, MCP 8281, PostgreSQL 55539 (override with `VERTICALS_DESKTOP_UI_PORT`,
-`..._API_PORT`, `..._MCP_PORT`, `..._PG_PORT`). State: `VERTICALS_DESKTOP_STATE`.
+`..._API_PORT`, `..._MCP_PORT`, `..._PG_PORT`). State: `VERTICALS_DESKTOP_STATE`. A database left running by a
+launcher that was killed is reused by the next start.
+
+### Windows
+
+There is no app to build: the same `launcher.py` starts the services, the gateway and the chat, and the board opens in a
+browser. What differs between the systems lives in `verticals/host/` (`posix.py`, `windows.py`), never in the launcher.
+
+```powershell
+npm --prefix web ci                 # once (or python tools/local.py setup)
+python desktop/launcher.py          # UI: http://127.0.0.1:8288/ (builds desktop/build/web on first run)
+python desktop/launcher.py mcp      # how to connect an agent to MCP
+```
+
+PostgreSQL 16 is found as `tools/local.py` finds it (see the main README); Python 3.12 is also found through the `py`
+launcher. Closing the console window stops everything as Ctrl-C does. The API's and MCP server's output goes to `api.log`
+and `mcp.log`, as on macOS. Claude's system prompt travels in a file (`--append-system-prompt-file`), because the
+morning report's prompt is close to Windows' 32,767-character command line. Opening a task's session in a terminal is
+macOS-only for now.
 
 ## Build the app
 
@@ -180,6 +227,15 @@ A line above the list is what gets better for the person, in a few words: the ap
 the Update button. Without it the release installs at quit without a word, for fixes only. The `- `
 items are the notes in the card. Headings, comments and other lines stay on the release page.
 
+A dev build is `main` between two releases, for the people who work on Vertical:
+`gh workflow run desktop-release.yml -f build=dev`. The same workflow, with the same upgrade check, publishes it at once
+as a GitHub pre-release with the merged PRs' titles as its text. Its version is the latest release's with a fourth
+number, 0.7.1.1, 0.7.1.2 and so on, so the next release, 0.7.2, is newer than every dev build before it. An app takes
+dev builds only with Verticals → Developer Builds ticked: it then reads every release instead of the latest one and
+updates to the highest version, dev build or not, the same way as to a release. The click checks at once and drops a
+download made under the other choice. Unticked, the app stays on the dev build it has until a newer release comes;
+nothing goes back to an older version. A dev build is the same app on the same board, and its migrations stay.
+
 Updates never interrupt work:
 
 - The app asks the GitHub API for the latest release at launch and every 6 hours. A newer one
@@ -190,7 +246,12 @@ Updates never interrupt work:
   signature check then proves the result is the release byte for byte, and anything off falls back
   to `Verticals.zip`. `.pyc` files are built hash-based, so an unchanged runtime builds to the same
   bytes; a new Python, PostgreSQL or dependency changes the fingerprint and the next update is the
-  whole app. The release workflow runs `desktop/macos/lite_check.py` against the previous release.
+  whole app. The dependencies are the versions and hashes in `desktop/macos/requirements.txt`, the ones
+  `pyproject.toml` names and everything they bring, and the workflow names Python's exact version, so a package
+  released between two builds does not change the runtime. After a change to `pyproject.toml`'s dependencies, or to take
+  newer versions (`--upgrade`), write the file again:
+  `uv pip compile pyproject.toml --generate-hashes --python-version 3.12 --python-platform aarch64-apple-darwin --no-annotate -o desktop/macos/requirements.txt`.
+  PostgreSQL is Homebrew's current 16. The release workflow runs `desktop/macos/lite_check.py` against the previous release.
   The zip is checked against the asset's sha256, then the bundle id, the version and the
   signature. A failed background check shows nothing and comes back later (15 min, doubling up to
   6 h).
@@ -211,14 +272,15 @@ Updates never interrupt work:
   app and says why in the title bar.
 
 This needs the repository to be public: the app sends no GitHub token. For testing,
-`-ReleasesAPI <url>` points the check elsewhere and `-StateDir <path>` keeps the data apart (both
+`-ReleasesAPI <url>` points the check elsewhere (its answer may be one release or a list of them) and `-StateDir <path>` keeps the data apart (both
 also work as `defaults write` keys, so a relaunched app keeps them).
 
 The database survives an update three ways:
 
 - Before publishing, the workflow runs `desktop/macos/upgrade_check.py` with the previous
   release: the old app makes a board, the new one starts on it. No release if the new one does not
-  come up, does not serve the board, or has fewer rows in any table. Run it by hand on a copy of
+  come up, does not serve the board, or has fewer rows in any table. A previous release that does
+  not start itself is skipped for the one before it, so a broken release can be fixed. Run it by hand on a copy of
   real data before a risky migration (Vertical quit, the folder is only read):
   `python3 desktop/macos/upgrade_check.py /Applications/Verticals.app desktop/dist/Verticals.app --state ~/Library/Application\ Support/Verticals`
 - The install waits for PostgreSQL to stop (up to a minute, otherwise it waits for the next quit),
@@ -277,7 +339,9 @@ cannot tell, is slow (25 seconds), fails, is Codex or is not there, it is a requ
   folders (`~/verticals`, `~/Developer/verticals`, …). With none, or with Vertical-only access, the task and its documents
   still come and only the pull request waits. An explicitly selected checkout is also the working folder of new
   conversations, and of resumed conversations that used the default chat workspace. Sessions linked from other projects
-  keep their own folder.
+  keep their own folder. Source validation is deferred until code work needs the checkout: it never blocks gateway startup.
+  Morning report writing/checking, account probes and report classification use the private chat workspace, independently
+  of source-folder permissions.
 
 ## Security notes
 
@@ -299,3 +363,15 @@ MVP. Codex support follows the `app-server` protocol. Verified with Codex CLI
 and a read-only board query returning sample goals through the local MCP relay. This checks
 the backend flow; it does not establish every provider/model or packaged-app combination.
 No Developer ID signing or notarization yet.
+
+## Quick Entry
+
+Press Command+Shift+Space to open a small black field above another application. The bubble shares SearchBar’s CSS and Commissioner font. Return saves an undated Inbox task and returns focus; ⌘Return creates a task, opens it in the same app and starts a linked agent conversation. Shift+Return adds a line. There are no action buttons. Escape discards input. Failed submissions keep the text.
+
+Command+Shift+Space is the only default shortcut and uses Carbon without Accessibility permission. The tray’s Quick Entry command is also available. A custom modifier-only binding requires Accessibility; the app never prompts automatically.
+
+Ask the agent to change the binding using `quick_entry_binding`; no binding settings are shown in the UI. Read with no arguments, or set `binding` to `cmd+shift+key:49`, `fn`, `key:49` (Space), or a macOS virtual key code prefixed with `ctrl+`, `alt+`, `shift+`, `cmd+`. Native registration is acknowledged, persisted, and the previous binding is retained on failure. Registration cannot prove that no other app also observes the gesture.
+
+For an isolated native test copy, give it its own bundle identifier and set its defaults `StateDir`, `UIPort`, `APIPort`, `MCPPort`, and `PGPort`; the native launcher forwards the ports to its bundled backend. Point `ReleasesAPI` at an inert local URL to keep test copies out of release updates.
+
+On first launch, a single Inbox task explains Quick Entry and changing the binding through the agent in that task. A saved marker keeps completed or deleted onboarding from returning.

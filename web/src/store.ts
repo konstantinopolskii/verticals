@@ -1,9 +1,11 @@
 // One reactive board state tree; write helpers mutate records in place for immediate rendering.
 
-import { reactive, computed, type ComputedRef } from './reactivity'
+import { wordsToGoal } from './lib/goalDraft'
+import { reactive, computed, watch, type ComputedRef } from './reactivity'
 import { toast } from './kit'
 import {
   fetchBoard,
+  onApiWrite,
   fetchTags,
   createGoal,
   patchGoal,
@@ -37,6 +39,7 @@ import { recaptureRowRects, scheduleOrdering, type DragState } from './lib/drag'
 import { createDragActions } from './lib/dragActions'
 import { toColumnData } from './lib/boardProjection'
 import { placeAfterCheck, settlingDone } from './lib/completionMotion'
+import { hideDone } from './lib/hideDone'
 import { createDayRollover } from './lib/dayRollover'
 import { createSearchActions } from './lib/search'
 import { cascadeToastText, verticalMenuLabel, messageForError, placementParentVertical, placementScheduleError } from './lib/scheduleFeedback'
@@ -148,6 +151,25 @@ const { runSearch, loadRecentSearch, filterByTag, clearSearch } = createSearchAc
 
 // --- board loading -------------------------------------------------------------------------
 
+/* The boards of the periods next to the one on show, asked for while the keys or the hand are on a column, before they
+   page it: the page then shows at once, not a round trip later. A write and every new board on show drop them, so a
+   page never shows a board from before a change; an entry lives AHEAD_MS at most. */
+const AHEAD_MS = 15_000
+const ahead = new Map<string, { at: number; board: Promise<BoardResponse> }>()
+function aheadKey(date: string): string {
+  return `${date}|${state.valueFilter ?? ''}`
+}
+onApiWrite(() => ahead.clear())
+watch(() => state.board, () => ahead.clear(), { flush: 'sync' })
+function prefetchBoard(date: string): void {
+  const key = aheadKey(date)
+  const had = ahead.get(key)
+  if (had && performance.now() - had.at < AHEAD_MS) return
+  const board = Promise.all([fetchBoard(date, state.valueFilter), refreshPrivacy()]).then(([b]) => b)
+  board.catch(() => { if (ahead.get(key)?.board === board) ahead.delete(key) })
+  ahead.set(key, { at: performance.now(), board })
+}
+
 /** D245: bumps the board epoch FIRST — before this call's own `fetchBoard` even starts — so a
  *  user-initiated load (navigation, date change, value filter) always outruns whatever fetch is
  *  already in flight (a live/quiet reload, an older overlapping `loadBoard`). The bump also
@@ -157,6 +179,18 @@ const { runSearch, loadRecentSearch, filterByTag, clearSearch } = createSearchAc
  *  question a newer load or a newer local write has since superseded is discarded, not applied. */
 async function loadBoard(date: string, onLanded?: () => void): Promise<boolean> {
   const epoch = bumpBoardEpoch()
+  const early = ahead.get(aheadKey(date))
+  if (early && performance.now() - early.at < AHEAD_MS) {
+    const board = await early.board.catch(() => null)
+    if (currentBoardEpoch() !== epoch) return true
+    if (board) {
+      if (!state.valueFilter) keepPending(board)
+      state.board = board
+      onLanded?.()
+      schedulePrefetchBoardDetails()
+      return true
+    }
+  }
   state.loading = true
   state.error = null
   try {
@@ -261,7 +295,7 @@ const projectedColumns: ComputedRef<BoardColumnData[]> = computed(() => {
   // board is currently ON (owner report 2026-08-10). `anchor_date` is always present on a loaded
   // board; the fallback only covers the type, never a real payload.
   const anchor = localDate(board.anchor_date ?? isoDate(today))
-  return board.columns.map((c) => toColumnData(c, board, anchor, today, projectTags, null, settlingDone))
+  return board.columns.map((c) => toColumnData(c, board, anchor, today, projectTags, null, settlingDone, hideDone.value))
 })
 /** Which column is wide is laid over the projection, not built into it: widening a column keeps every card's data as it
  *  was, so the cards don't all draw themselves again (flow 4: the first opening's redrawing went from 20.7 to 13.2 ms in a
@@ -277,6 +311,7 @@ const columns: ComputedRef<BoardColumnData[]> = computed(() => projectedColumns.
 const toggleExpandedColumn = (vertical: string): void => viewState.toggleExpandedColumn(state, vertical)
 const expandColumn = (vertical: string): void => viewState.expandColumn(state, vertical)
 const setHoverChain = (id: string | null): void => viewState.setHoverChain(state, id)
+const dropHoverChain = (): void => viewState.dropHoverChain(state)
 const hoverChain: ComputedRef<{ id: string; set: Set<string> } | null> = computed(() =>
   viewState.hoverChainOf(state),
 )
@@ -340,16 +375,14 @@ function bumpAncestorProgress(id: string, delta: number): void {
  *  own `vertical` prop, which already carries the literal `"maybe"` string for that column
  *  (`toColumnData` above) — so the caller never needs to special-case which column it is. */
 async function createGoalOn(verticalBucket: string, title: string, periodKey: string | null = null): Promise<string | null> {
-  const trimmed = title.trim()
-  if (!trimmed) return null
-  const payload =
-    verticalBucket === 'maybe'
-      ? { title: trimmed }
-      : { title: trimmed, vertical: verticalBucket,
-          anchor_date: periodKey ? anchorFor(verticalBucket as VerticalScale, periodKey) : state.board?.anchor_date ?? todayIso() }
-  // A filtered board leaves a new top goal out, so it shows only on the unfiltered board, as before.
+  const draft = wordsToGoal(title)
+  if (!draft.title) return null
+  const payload: Parameters<typeof createGoal>[0] = verticalBucket === 'maybe' ? draft : {
+    ...draft, vertical: verticalBucket,
+    anchor_date: periodKey ? anchorFor(verticalBucket as VerticalScale, periodKey) : state.board?.anchor_date ?? todayIso(),
+  }
   const placement = state.valueFilter ? null : createPlacement(() => withSpans(state.board), {
-    title: trimmed, vertical: payload.vertical ?? null, anchorDate: payload.anchor_date ?? null, periodKey,
+    title: draft.title, vertical: payload.vertical ?? null, anchorDate: payload.anchor_date ?? null, periodKey,
   })
   try {
     const created = await createGoal(payload)
@@ -696,6 +729,7 @@ export const store = {
   navigateSchedule,
   resetScheduleView,
   loadBoard,
+  prefetchBoard,
   reloadBoard,
   checkDayRollover,
   startDayRollover,
@@ -724,6 +758,7 @@ export const store = {
   toggleExpandedColumn,
   expandColumn,
   setHoverChain,
+  dropHoverChain,
   hoverChain,
   restChain,
   ...family,
