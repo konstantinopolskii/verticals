@@ -116,6 +116,16 @@ def test_finish_in_the_same_chat_replaces_morning_instructions_and_preserves_the
     assert len(_rpc(gate, "thread/inject_items")) == 1
 
 
+def test_a_chat_resumed_with_the_same_instructions_is_not_given_them_again(codex_gateway):
+    chat, gate = codex_gateway
+    _talk(chat, gate, "Make my morning report.", morning=True)
+    _talk(chat, gate, "Apply my decisions.")
+    gate.close_agent(gate.session(SESSION))  # as an idle agent is closed
+    _talk(chat, gate, "And now?")
+    assert len(_rpc(gate, "thread/resume")) == 2
+    assert len(_rpc(gate, "thread/inject_items")) == 1
+
+
 def test_another_automatic_report_in_the_same_chat_restores_the_morning_restrictions(codex_gateway):
     chat, gate = codex_gateway
     _talk(chat, gate, "Apply my decisions.")

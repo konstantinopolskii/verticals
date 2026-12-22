@@ -136,9 +136,9 @@ def test_d252_outline_map_with_id_scopes_to_the_subtree_byte_exact(f2_dsn: str, 
     assert "Day task done" not in text
     assert "Day task parked" not in text
 
-    # Structured content carries an empty evidence map — the map grammar has no inline ids to
-    # key one off (`_handle_outline`'s own comment for `mode == 'map'`).
-    assert result.structured_content == {"evidence": {}}
+    # Structured content carries the same map, as `outline`, and an empty evidence map — the map
+    # grammar has no inline ids to key one off (`_handle_outline`'s own comment for `mode == 'map'`).
+    assert result.structured_content == {"outline": EXPECTED_MAP_SUBTREE, "evidence": {}}
 
 
 def test_d252_outline_map_depth_1_stops_after_the_first_level(f2_dsn: str, tmp_path: Path) -> None:

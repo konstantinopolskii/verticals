@@ -11,6 +11,7 @@ permission mode; it does not inherit report-only instructions from the earlier t
 
 When a Codex turn changes between automatic collection, checking and ordinary work, the gateway resumes the same agent thread
 with the new instructions and available tools, and appends the current developer instructions to its model-visible history.
+A thread resumed with the instructions it already has is not given them again.
 Changing thread configuration alone leaves the original morning message in a resumed rollout. If refreshing the instructions
 fails, the work does not start under stale rules. Model and effort changes do not restart it. Claude rebuilds the current system
 prompt on every resume, including after the gateway restarts, so an old morning snapshot never governs ordinary work.

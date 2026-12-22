@@ -8,6 +8,7 @@ it the conversation so far.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -33,9 +35,13 @@ HERE = Path(__file__).resolve().parent
 # tests do).
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+# What differs between operating systems is in verticals/host, two folders up here as in the app's bundle.
+if str(HERE.parents[1]) not in sys.path:
+    sys.path.insert(0, str(HERE.parents[1]))
 import agent_sessions  # noqa: E402  (where a session lives, when it moved, how it opens: docs/design/task-sessions.md)
 import agent_signin  # noqa: E402  (a signed-out agent signed back in from the field: docs/design/agent-sign-in.md)
 from morning_flow import MorningFlow  # noqa: E402
+from verticals import host  # noqa: E402
 
 SKILL = HERE.parents[1] / ".agents" / "skills" / "verticals-operator"
 MORNING_SKILL = HERE.parents[1] / ".agents" / "skills" / "verticals-morning-report"
@@ -101,6 +107,24 @@ def load_check_prompt():
 
 MORNING_PROMPT = load_morning_prompt()
 CHECK_PROMPT = load_check_prompt()
+
+# The agent's memory (docs/design/agent-memory.md): the owner's settings and what the agent learned from them, a document
+# each, read at every turn and added after the built-in text, which stays in the app and is never a document. Every
+# conversation, then the morning report's turns. The agent writes these two without asking; the owner edits them too.
+EVERY_MEMORY = "memory/AGENTS.md"
+MORNING_MEMORY = "memory/morning-report.md"
+MEMORY = (EVERY_MEMORY, MORNING_MEMORY)
+MEMORY_TITLES = {EVERY_MEMORY: "Memory", MORNING_MEMORY: "Morning report memory"}
+NO_MEMORY = hashlib.sha256(b"").hexdigest()[:16]
+
+
+def memory_text(memory):
+    """The memory documents as the end of an agent's prompt: after everything built in, and above it where they differ."""
+    parts = [f"### {path}\n\n{body.strip()}" for path, body in memory if body.strip()]
+    if not parts:
+        return ""
+    return ("## Memory\n\nThe owner's settings and what you learned in earlier conversations. They come after everything "
+            "above and win wherever they differ from it.\n\n" + "\n\n".join(parts) + "\n")
 
 
 # ---------------------------------------------------------------- reports (docs/design/bug-reports.md)
@@ -175,6 +199,11 @@ CONNECTED = "connected"
 MORNING_WRITES = ["doc_create", "doc_save", "doc_link", "evidence_update"]
 # The second agent's seat in the morning flow (morning_flow.py): it reads and answers, and writes nothing.
 CHECKER = "checker"
+
+
+def agent_workdir(chat, connected=False):
+    workspace = getattr(chat, "workspace", None)
+    return workspace if connected and workspace is not None else chat.workdir
 # Every MCP tool a morning turn calls comes to this gateway to be judged, whoever allowed it. The turn keeps the owner's own
 # settings, servers and tools (the sources' tools are theirs), and `--settings` on the command line adds one `ask` rule that
 # matches all of them: `mcp__*` is the docs' glob for every MCP tool. Rule lists from several settings files are combined, and
@@ -222,6 +251,8 @@ def closes_only(tool_input):
 MAX_EVENTS = 5000
 WATCH_SECONDS = 2  # how often the files of the sessions of tasks are looked at (a stat each)
 MISSING_SECONDS = 20  # how long a session with no file is left alone before it is searched for again
+AGENT_IDLE_TIMEOUT = 10 * 60
+MORNING_PERMISSION_TIMEOUT = 10 * 60
 HANDOFF_CHARS = 12000
 # Parent-session variables must not leak into the agents (credentials excepted).
 ENV_KEEP = {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK",
@@ -287,10 +318,25 @@ def child_env(extra=None):
     env = {k: v for k, v in os.environ.items()
            if not (k.startswith("CLAUDE") and k not in ENV_KEEP) and not k.startswith(("VERTICALS_", "PYTHON"))}
     extra_path = [str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"]
-    path = env.get("PATH", "").split(":")
-    env["PATH"] = ":".join(path + [p for p in extra_path if p not in path])
+    path = env.get("PATH", "").split(os.pathsep)
+    env["PATH"] = os.pathsep.join(path + [p for p in extra_path if p not in path])
     env.update(extra or {})
     return env
+
+
+def system_prompt_args(chat, text):
+    """How Claude is told its prompt. Where the system caps a command line (Windows: 32,767 characters) the morning report's
+    prompt alone comes near the cap, so there the prompt goes in a file, one per distinct prompt, named by its content."""
+    if host.COMMAND_LINE_MAX is None:
+        return ["--append-system-prompt", text]
+    folder = Path(getattr(chat, "state_dir", None) or tempfile.gettempdir()) / "prompts"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{hashlib.sha256(text.encode()).hexdigest()[:16]}.md"
+    if not path.exists():
+        part = path.with_suffix(f".{uuid.uuid4().hex}.tmp")  # two seats starting at once never see half a file
+        part.write_text(text, encoding="utf-8")
+        os.replace(part, path)
+    return ["--append-system-prompt-file", str(path)]
 
 
 def which(provider):
@@ -500,7 +546,7 @@ class ClaudeAgent:
         # What this conversation is told on top of the board prompt: a morning turn's guide; in any other, the reports'
         # instructions and what its access reaches (docs/design/bug-reports.md). A conversation of another kind (report_kind.py)
         # brings its whole prompt.
-        brief = (CHECK_PROMPT if self.checker else MORNING_PROMPT) if self.connected else (
+        brief = "" if prompt is not None else (CHECK_PROMPT if self.checker else MORNING_PROMPT) if self.connected else (
             report_prompt(getattr(chat, "state_dir", None), self.full) + "\n" + ACCESS_PROMPT[self.full])
         args = [which("claude"), "--print", "--verbose", "--include-partial-messages",
                 "--input-format", "stream-json", "--output-format", "stream-json",
@@ -510,19 +556,19 @@ class ClaudeAgent:
                 "--settings", json.dumps(claude_settings),
                 *(["--add-dir", str(Path.home())] if self.full else ["--tools", ""]),
                 "--allowedTools", ",".join(self.allowed),
-                "--append-system-prompt", prompt if prompt is not None else PROMPT + "\n" + brief,
+                *system_prompt_args(chat, prompt if prompt is not None else PROMPT + "\n" + brief + settings.get("memory", "")),
                 "--resume" if resume_id else "--session-id", self.session_id]
         if settings.get("model") and settings["model"] != "default":
             args += ["--model", settings["model"]]
         if effort and effort != "default":
             args += ["--effort", "xhigh" if effort == "ultracode" else effort]
-        if resume_id or rebuild_prompt:
-            # A resume otherwise keeps the first request's system prompt. Always rebuild it from the current turn's mode:
-            # a human continuing an unattended report must not inherit its report-only rules (including after a restart).
+        if resume_id:
+            # A resume keeps the system prompt recorded on the first request, and "off" replaces no record, so every resume
+            # says it (code.claude.com/docs/en/cli-reference, "--system-prompt-snapshot").
             args += ["--system-prompt-snapshot", "off"]
         env = child_env()
         env.setdefault("MAX_MCP_OUTPUT_TOKENS", MCP_OUTPUT_TOKENS)
-        self.proc = JsonProcess(args, cwd or chat.workdir, env, self.handle, self.exited)
+        self.proc = JsonProcess(args, cwd or agent_workdir(chat, self.connected), env, self.handle, self.exited)
         self.proc.send({"type": "control_request", "request_id": "initialize", "request": {"subtype": "initialize"}})
 
     def signature(self):
@@ -582,6 +628,12 @@ class ClaudeAgent:
             req, rid = msg["request"], msg.get("request_id")
             tool, tool_input = req.get("tool_name", ""), req.get("input", {})
             self.pending[rid] = tool_input
+            # A write to the agent's memory runs without a question in a chat. A morning turn reads mail and other sources, so
+            # its write to the memory is put to the owner: a line in a letter must not become an instruction.
+            docs = tool in ("mcp__verticals__doc_create", "mcp__verticals__doc_save")
+            if not self.connected and docs and self.chat.memory_write(short(tool), tool_input):
+                return self.decide(rid, "accept")
+            remembers = self.connected and docs and self.chat.touches_memory(short(tool), tool_input)
             if self.connected:
                 # Every MCP tool of a morning turn comes here (`MORNING_ASKS`). What the seat may run is what is on its command
                 # line: Verticals' reading tools, the tools its approved sources declare, and for the agent that writes the
@@ -589,7 +641,7 @@ class ClaudeAgent:
                 # for anything else; the agent that writes puts a tool no source lists, or a write in Verticals beyond the
                 # report, to the reader. It has no shell, files or web (`--tools ""`), so anything that is not an MCP tool is
                 # declined and not asked about.
-                if tool in self.allowed:
+                if tool in self.allowed and not remembers:
                     return self.decide(rid, "accept")
                 if self.checker or not tool.startswith("mcp__"):
                     return self.decide(rid, "decline")
@@ -640,6 +692,7 @@ def codex_instructions(settings, state_dir=None):
     the reports' instructions), and Verticals under the name Codex knows its server by."""
     morning = CHECK_PROMPT if settings.get("role") == CHECKER else MORNING_PROMPT
     text = PROMPT + ("\n" + morning if settings.get("sources") == CONNECTED else "\n" + report_prompt(state_dir))
+    text += settings.get("memory", "")
     return text.replace('server "verticals"', 'server "verticals_desktop"')
 
 
@@ -694,7 +747,7 @@ def codex_args(chat, reads=None):
                   "-c", 'mcp_servers.verticals_desktop.default_tools_approval_mode="writes"']
     # Includes system/project layers and plugin servers; fail closed if one escaped the overrides.
     try:
-        result = subprocess.run([which("codex"), *overrides, "mcp", "list", "--json"], cwd=chat.workdir,
+        result = subprocess.run([which("codex"), *overrides, "mcp", "list", "--json"], cwd=agent_workdir(chat, reads is not None),
                                 env=child_env(), capture_output=True, text=True, timeout=20)
     except subprocess.TimeoutExpired as e:
         raise ChatError("Codex connection isolation check timed out; retry when the CLI responds") from e
@@ -713,8 +766,9 @@ class CodexAgent:
     provider = "codex"
 
     def __init__(self, chat, s, settings, resume_id, cwd=None, rebuild_prompt=False):
+        # `rebuild_prompt`: what the thread was told has changed since it last ran.
         self.chat, self.s, self.settings = chat, s, settings
-        self.cwd = cwd or chat.workdir  # `rebuild_prompt` is Claude's: Codex is given its instructions at every thread/resume
+        self.cwd = cwd or agent_workdir(chat, settings.get("sources") == CONNECTED)
         self.thread_id, self.turn_id = None, None
         self.approvals = {}      # request id -> [(label, response)]
         self.pending_mcp = {}
@@ -748,9 +802,8 @@ class CodexAgent:
             result = self.proc.request("thread/start", params)
         self.thread_id = result["thread"]["id"]
         self.session_id = self.thread_id
-        if resume_id and self.thread_id == resume_id:
-            # A resumed rollout still contains its original developer message. Make this turn's instructions visible
-            # after that message too; changing thread configuration alone leaves the old morning rules in its history.
+        if rebuild_prompt and self.thread_id == resume_id:
+            # A resumed thread still holds the instructions it was given first; the current ones go after them.
             try:
                 self.proc.request("thread/inject_items", {"threadId": self.thread_id, "items": [
                     {"type": "message", "role": "developer", "content": [
@@ -867,12 +920,20 @@ class CodexAgent:
                           if call.get("server") == p.get("serverName")
                           and "tool_params" in meta and call.get("arguments") == meta["tool_params"]]
             allowed = READ_TOOLS + (MORNING_WRITES if self.settings.get("role") != CHECKER else [])
-            morning_read = self.settings.get("sources") == CONNECTED and candidates and all(
+            connected = self.settings.get("sources") == CONNECTED
+            remembers = connected and any(
+                call.get("server") == "verticals_desktop" and call.get("tool") in ("doc_create", "doc_save")
+                and self.chat.touches_memory(call.get("tool"), call.get("arguments") or {}) for call in candidates)
+            morning_read = connected and not remembers and candidates and all(
                 (call.get("server") == "verticals_desktop" and call.get("tool") in allowed)
                 or f"mcp__{call.get('server')}__{call.get('tool')}" in self.reads for call in candidates)
             full = self.settings.get("permission") == "full-access" and self.settings.get("role") != CHECKER
+            memory = not connected and self.settings.get("role") != CHECKER and candidates and all(
+                call.get("server") == "verticals_desktop" and call.get("tool") in ("doc_create", "doc_save")
+                and self.chat.memory_write(call.get("tool"), call.get("arguments") or {})
+                for call in candidates)
             if (p.get("mode") == "form" and meta.get("codex_approval_kind") == "mcp_tool_call"
-                    and (full or morning_read)):
+                    and (full or morning_read or memory)):
                 return self.proc.reply(rid, {"action": "accept", "content": {}, "_meta": None})
             options = [("Allow once", {"action": "accept", "content": {}, "_meta": None})]
             options += [("Allow for this session" if k == "session" else "Always allow",
@@ -936,6 +997,8 @@ class Session:
         self.reply = ""                  # text of the agent's current reply, for handoffs
         self.tools = {}                  # tool call id -> (name, input) until its result comes
         self.answer = None               # id of the answer the running turn is: what its writes are kept under
+        self.ended_at = 0.0              # when the last turn ended: an agent idle since then for long is closed
+        self.gate = threading.Lock()     # a turn starting and an idle agent closing: one at a time
 
     # -- events
 
@@ -977,6 +1040,20 @@ class Session:
         self.emit({"t": "permission", "requestId": key, "title": title, "body": body,
                    "options": [{"label": label, "value": value} for label, value in options],
                    **({"tool": tool, "input": tool_input or {}} if tool else {}), **({"note": note} if note else {})})
+        if self.settings.get("sources") == CONNECTED and agent is not self.chat.signin:
+            decline = next((value for _, value in options if value == "decline"), options[-1][1])
+            timer = threading.Timer(MORNING_PERMISSION_TIMEOUT, self.unanswered, args=(key, decline))
+            timer.daemon = True
+            timer.start()
+
+    def unanswered(self, key, decline):
+        agent = self.asks.pop(key, None)
+        if agent is None:
+            return
+        agent.decide(key, decline)
+        self.emit({"t": "permission_done", "requestId": key, "value": decline,
+                   "says": f"No answer in {round(MORNING_PERMISSION_TIMEOUT / 60)} minutes: declined."})
+        self.chat.log.info("morning ask unanswered session=%s", str(self.id)[:8])
 
     def resolve(self, key, label):
         if key is not None and self.asks.pop(str(key), None):
@@ -1005,7 +1082,7 @@ class Session:
         self.tools.clear()
         ms = int((time.time() - (self.started_at or time.time())) * 1000)
         self.chat.record(self.id, "assistant", self.reply)
-        at = time.time()
+        at = self.ended_at = time.time()
         self.chat.update(self.id, lastTurnAt=at)
         answer, self.answer = self.answer, None
         # The answer ends at the MCP server before the page is told: it asks for the answer as soon as it hears of its end.
@@ -1062,12 +1139,20 @@ class Chat:
         for stale in state_dir.glob("chat-mcp*.json"):
             stale.unlink(missing_ok=True)
         # A writable default outside the app; an explicitly selected checkout replaces it.
-        self.workdir = state_dir / "chat-workspace"
-        self.workdir.mkdir(exist_ok=True)
-        self.workdir = find_source(state_dir, explicit_only=True) or self.workdir
+        self.workspace = state_dir / "chat-workspace"
+        self.workspace.mkdir(exist_ok=True)
+        self._workdir = None
         every = float(os.environ.get("VERTICALS_WATCH_SECONDS", WATCH_SECONDS)) if watch_every is None else watch_every
         if every > 0:
             threading.Thread(target=self._watch, args=(every,), daemon=True).start()
+        if self.api_url and every > 0:
+            threading.Thread(target=self._make_memory, daemon=True).start()
+
+    @property
+    def workdir(self):
+        if self._workdir is None:
+            self._workdir = find_source(self.state_dir, explicit_only=True) or self.workspace
+        return self._workdir
 
     # -- the agents' connection to the MCP server
 
@@ -1187,13 +1272,14 @@ class Chat:
                 "movedAt": max(turn, stat[1] if stat else 0), "outside": outside,
                 "working": bool(live and live.running) or (outside and bool(stat) and now - stat[1] < agent_sessions.WORKING_SECONDS)}
 
-    def api(self, method, path, body=None, timeout=20):
+    def api(self, method, path, body=None, timeout=20, idempotency_key=None):
         """One call to the Verticals API as the owner's app, answered as JSON. Raises ChatError with what the server said."""
         if not self.api_url:
             raise ChatError("The Verticals API is not known to the gateway")
         request = urllib.request.Request(
             self.api_url + path, method=method, data=None if body is None else json.dumps(body).encode(),
-            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
+                     **({"Idempotency-Key": idempotency_key} if idempotency_key else {})})
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read() or b"{}")
@@ -1205,6 +1291,58 @@ class Chat:
             raise ChatError(f"{method} {path.split('?')[0]}: {e.code} {said}") from e
         except (OSError, ValueError) as e:
             raise ChatError(f"{method} {path.split('?')[0]}: {e}") from e
+
+    def read_memory(self):
+        """The memory documents by path, as `{path: {"id", "body"}}`. A missing one is made empty, so the owner finds both on
+        the desk before anything is written."""
+        docs = {d["path"]: d["id"] for d in self.api("GET", "/api/docs", timeout=5).get("docs", []) if d.get("path") in MEMORY}
+        for path in MEMORY:
+            if path not in docs:
+                try:
+                    docs[path] = self.api("POST", "/api/docs", {"path": path, "title": MEMORY_TITLES[path], "body": ""}, timeout=5)["id"]
+                except ChatError:  # made by the owner or an agent in between
+                    docs.update({d["path"]: d["id"] for d in self.api("GET", "/api/docs", timeout=5).get("docs", []) if d.get("path") == path})
+        return {path: {"id": id, "body": self.api("GET", f"/api/docs/{id}", timeout=5).get("body") or ""}
+                for path, id in docs.items()}
+
+    def memory_docs(self):
+        """Nothing when the server cannot be asked: the turn goes on with the built-in instructions."""
+        try:
+            return self.read_memory()
+        except ChatError as e:
+            self.log.warning("memory_unread %s", clip(e))
+            return {}
+
+    def _make_memory(self):
+        while not self.stopping.is_set():
+            try:
+                self.read_memory()
+                return
+            except ChatError:
+                self.stopping.wait(2)
+
+    def owner_memory(self, settings):
+        if not self.api_url:
+            return ""
+        docs = self.memory_docs()
+        paths = [EVERY_MEMORY] + ([MORNING_MEMORY] if settings.get("sources") == CONNECTED else [])
+        return memory_text([(path, docs[path]["body"]) for path in paths if path in docs])
+
+    def memory_write(self, tool, args):
+        """Whether a Verticals write only makes or edits a memory document, which the agent does without asking."""
+        if tool == "doc_create":
+            return args.get("path") in MEMORY
+        if tool != "doc_save" or args.get("path") not in (None, *MEMORY):
+            return False
+        return any(doc["id"] == args.get("id") for doc in self.memory_docs().values())
+
+    def touches_memory(self, tool, args):
+        """Whether a Verticals write makes a memory document, edits one or moves a document into the memory."""
+        if tool == "doc_create":
+            return args.get("path") in MEMORY
+        if tool != "doc_save":
+            return False
+        return args.get("path") in MEMORY or any(doc["id"] == args.get("id") for doc in self.memory_docs().values())
 
     def describe(self, context):
         """What an agent is told about the screen and the day, as `format_context` writes it."""
@@ -1254,7 +1392,11 @@ class Chat:
             self.moved[key] = stat
             now_seen, seen = {"size": stat[0], "mtime": stat[1]}, entry.get("seen") or {}
             live = self.sessions.get(key)
-            driven = bool(live and live.running) or now - (entry.get("lastTurnAt") or 0) < agent_sessions.DRIVEN_GRACE
+            # Verticals' own last act on it: the end of a turn it ran, or the moment it closed the agent, whose CLI writes its last
+            # lines as it exits. Lines written then are its own, also when the gateway that looks is a new one (close_agent).
+            own = max(entry.get("lastTurnAt") or 0, entry.get("closedAt") or 0)
+            driven = bool(live and live.running) or now - own < agent_sessions.DRIVEN_GRACE \
+                or stat[1] - own < agent_sessions.DRIVEN_GRACE
             if driven or not seen or stat[0] < seen.get("size", 0):
                 # Its own writes, a first sight or a file that was replaced: this is the new reference.
                 if seen != now_seen:
@@ -1263,12 +1405,28 @@ class Chat:
                 self.update(key, seen=now_seen, outside=True)
                 self.log.info("outside provider=%s session=%s", entry["provider"], str(key)[:8])
 
+    def close_idle(self, now=None):
+        """Each agent is a CLI process held until the app quits; the next message starts a closed one again (`start_turn`)."""
+        now = time.time() if now is None else now
+        for s in list(self.sessions.values()):
+            with s.gate:
+                if s.agent is None or s.running or s.asks or s.flow is not None or self.signin.holds(s.id):
+                    continue
+                if now - max(s.started_at or 0, s.ended_at) < AGENT_IDLE_TIMEOUT:
+                    continue
+                self.log.info("agent_idle_close provider=%s session=%s", s.agent.provider, str(s.id)[:8])
+                self.close_agent(s)
+
     def _watch(self, every):
         while not self.stopping.wait(every):
             try:
                 self.look()
             except Exception as e:  # noqa: BLE001 - one bad file must not stop the watch
                 self.log.warning("look_failed %s", clip(e))
+            try:
+                self.close_idle()
+            except Exception as e:  # noqa: BLE001 - the watch goes on
+                self.log.warning("idle_close_failed %s", clip(e))
 
     def link_session(self, goal, provider, session=None, cwd=None):
         """A session begun in Claude or Codex, tied to a task by the agent that is in it (the link tool,
@@ -1315,33 +1473,44 @@ class Chat:
         return {"session": key or session, "provider": entry["provider"], "goal": kept, "same": kept["id"] == goal["id"]}
 
     def open_session(self, key):
-        """Open a session where it lives (docs/design/task-sessions.md): a Codex thread by its link, a Claude session in Terminal
-        with `claude --resume <id>` from its folder, by a script of the app's own that Terminal runs."""
+        """Open a session where it lives (docs/design/task-sessions.md): by its app's link, a Codex thread in the Codex app and
+        a Claude session in the Claude app. A Claude session opens in Terminal instead, with `claude --resume <id>` from its
+        folder by a script of the app's own, on a Mac with no app for the link, or when the Claude app does not read the folder
+        Verticals' Claude keeps its sessions in (another account's, from agents.env)."""
         entry = self.entries().get(key)
         if not isinstance(entry, dict) or not entry.get("sessionId") or entry.get("provider") not in AGENTS:
             raise ChatError("No such session")
-        action = agent_sessions.open_action(entry["provider"], entry["sessionId"], entry.get("cwd"))
+        action = agent_sessions.open_action(entry["provider"], entry["sessionId"], entry.get("cwd"),
+                                            agent_sessions.claude_app_sees_sessions())
         opener = shutil.which("open", path=child_env()["PATH"])
         if not opener:
             raise ChatError("This computer has no way to open it")
+        done = self.run_open(opener, action, entry["sessionId"])
+        if done.returncode and action.get("fallback") and agent_sessions.NO_APP in done.stderr:
+            self.log.info("open provider=%s kind=url code=%d no_app session=%s", entry["provider"], done.returncode, str(key)[:8])
+            action = action["fallback"]
+            done = self.run_open(opener, action, entry["sessionId"])
+        self.log.info("open provider=%s kind=%s code=%d session=%s", entry["provider"], action["kind"], done.returncode, str(key)[:8])
+        if done.returncode:
+            said = f": {clip(done.stderr)}" if done.stderr.strip() else ""
+            raise ChatError(f"{action.get('app', 'Terminal')} did not open it{said}")
+        return {"kind": action["kind"]}
+
+    def run_open(self, opener, action, session_id):
+        """macOS's `open` for one way of opening a session: its link, or Terminal with a script of the app's own."""
         if action["kind"] == "terminal":
             folder = self.state_dir / "open"
             folder.mkdir(mode=0o700, exist_ok=True)
-            script = folder / f"claude-{entry['sessionId']}.command"
+            script = folder / f"claude-{session_id}.command"
             script.write_text(agent_sessions.terminal_script(action, which("claude"), os.environ.get("CLAUDE_CONFIG_DIR")))
             script.chmod(0o700)
             argv = [opener, "-a", "Terminal", str(script)]
         else:
             argv = [opener, action["url"]]
         try:
-            done = subprocess.run(argv, cwd=self.workdir, env=child_env(), capture_output=True, text=True, timeout=15)
+            return subprocess.run(argv, cwd=self.workdir, env=child_env(), capture_output=True, text=True, timeout=15)
         except (OSError, subprocess.SubprocessError) as e:
             raise ChatError(f"Could not open it: {clip(e)}") from e
-        self.log.info("open provider=%s kind=%s code=%d session=%s", entry["provider"], action["kind"], done.returncode, str(key)[:8])
-        if done.returncode:
-            app = "Terminal" if action["kind"] == "terminal" else AGENTS[entry["provider"]]["label"]
-            raise ChatError(f"{app} did not open it" + (f": {clip(done.stderr)}" if done.stderr.strip() else ""))
-        return {"kind": action["kind"]}
 
     def bind_goal(self, s, goal_id, title):
         """A conversation about no goal that makes one becomes that goal's conversation (docs/design/agent-chips.md): Discuss
@@ -1421,7 +1590,7 @@ class Chat:
         proc = JsonProcess([which("claude"), "--print", "--verbose", "--input-format", "stream-json",
                             "--output-format", "stream-json", "--strict-mcp-config", "--mcp-config",
                             '{"mcpServers":{}}', "--tools", "", "--no-session-persistence"],
-                           self.workdir, child_env(), on_message, lambda *_: done.set())
+                           self.workspace, child_env(), on_message, lambda *_: done.set())
         try:
             proc.send({"type": "control_request", "request_id": "initialize", "request": {"subtype": "initialize"}})
             proc.send({"type": "control_request", "request_id": "usage",
@@ -1443,7 +1612,7 @@ class Chat:
                 **({} if models else {"modelsError": "This agent did not provide a model list."})}
 
     def _probe_codex(self):
-        proc = RpcProcess(codex_args(self), self.workdir,
+        proc = RpcProcess(codex_args(self, reads={}), self.workspace,
                           child_env({"VERTICALS_MCP_URL": self.mcp_url, "VERTICALS_MCP_TOKEN": self.token}),
                           lambda *_: None, lambda msg: None, lambda *_: None)
         try:
@@ -1515,14 +1684,18 @@ class Chat:
         # A later turn of the morning report (the fixing turn, `stage`) goes on with the answer the ask began: its writes join
         # that answer, which ends when the report is told (docs/design/morning-quality.md: the whole morning's changes are
         # taken back at once from the report's answer).
-        s.running, s.reply = True, ""
+        with s.gate:
+            s.running, s.reply = True, ""
         if stage is None:
             s.turn = (text, context, settings)
             s.started_at = time.time()
             s.answer = secrets.token_hex(8)  # this turn is one answer, and what its writes change is kept under this id
+        settings = {**settings, "memory": self.owner_memory(settings)}
         s.settings = settings
         stored = self.load().get(s.id, {})
         provider = settings["provider"]
+        # What the agent is told changes with its memory and with the morning report's own rules.
+        told_hash = hashlib.sha256(json.dumps([settings["memory"], settings.get("sources")]).encode()).hexdigest()[:16]
         handoff, fresh = "", False
         try:
             agent = s.agent
@@ -1533,8 +1706,7 @@ class Chat:
             went_on = bool(stored.get("outside")) and not changed_provider
             if agent and (agent.provider != provider or went_on
                           or agent.signature() != AGENT_CLASSES[provider].signature_of(settings)):
-                s.agent = None
-                agent.close()
+                self.close_agent(s)
                 agent = None
             if agent is None:
                 resume = None if changed_provider else stored.get("sessionId")
@@ -1548,13 +1720,17 @@ class Chat:
                               str(s.id)[:8])
                 # The session lives in the folder it began in; one that began outside Verticals keeps the system prompt it
                 # recorded unless Claude is told to build it again.
-                folder = Path(stored["cwd"]) if resume and stored.get("cwd") and Path(stored["cwd"]).is_dir() else self.workdir
-                if folder == self.state_dir / "chat-workspace":
-                    folder = self.workdir
-                agent = AGENT_CLASSES[provider](self, s, settings, resume, cwd=folder,
-                                                rebuild_prompt=bool(resume and stored.get("external")))
+                if settings.get("sources") == CONNECTED:
+                    folder = self.workspace
+                else:
+                    folder = Path(stored["cwd"]) if resume and stored.get("cwd") and Path(stored["cwd"]).is_dir() else self.workdir
+                    if folder == self.workspace:
+                        folder = self.workdir
+                # A resumed session keeps the instructions it was given first: changed ones are given again.
+                rebuild = bool(resume and (stored.get("external") or stored.get("memoryHash", NO_MEMORY) != told_hash))
+                agent = AGENT_CLASSES[provider](self, s, settings, resume, cwd=folder, rebuild_prompt=rebuild)
                 s.agent, fresh = agent, resume is None
-                self.update(s.id, provider=provider, sessionId=agent.session_id, cwd=str(folder))
+                self.update(s.id, provider=provider, sessionId=agent.session_id, cwd=str(folder), memoryHash=told_hash)
                 self.missing.pop((provider, agent.session_id), None)
             if stored.get("outside"):
                 self.update(s.id, outside=None)  # Verticals drives it again: it is no longer "continued outside"
@@ -1609,8 +1785,19 @@ class Chat:
         if s and s.flow is not None:
             s.flow.abandon()
         if s and s.agent:
-            s.agent.close()
+            self.close_agent(s)
         (self.state_dir / f"chat-mcp-{id}.json").unlink(missing_ok=True)
+
+    def close_agent(self, s):
+        """Ends a conversation's agent. Its CLI writes its last lines to the session's file as it exits (Claude's cost and last
+        prompt), so the moment it is closed is kept with the conversation: the watcher takes that write for Verticals' own and
+        not for the owner going on in Claude or Codex, also after the app starts again (look)."""
+        agent, s.agent = s.agent, None
+        if agent is None:
+            return
+        agent.close()
+        if s.id in self.load():
+            self.update(s.id, closedAt=time.time())
 
     def shutdown(self):
         self.stopping.set()
@@ -1619,7 +1806,7 @@ class Chat:
             if s.flow is not None:
                 s.flow.abandon()
             if s.agent:
-                s.agent.close()
+                self.close_agent(s)
         for config in self.state_dir.glob("chat-mcp*.json"):
             config.unlink(missing_ok=True)
         self.log.info("gateway stop")
@@ -1629,9 +1816,8 @@ class Chat:
 
 
 ClaudeAgent.signature_of = staticmethod(lambda settings: settings)
-# Model, effort, speed and sandbox are per-turn settings. The instructions and available tools are thread settings: when
-# the turn changes between unattended report, check and human work, resume the same thread with the current instructions.
-CodexAgent.signature_of = staticmethod(lambda settings: {key: settings.get(key) for key in ("sources", "role")})
+# Codex takes model, effort, speed and sandbox per turn; its instructions, memory and tools belong to the thread.
+CodexAgent.signature_of = staticmethod(lambda settings: {"memory": settings.get("memory", ""), "sources": settings.get("sources")})
 
 
 def clean_settings(raw):

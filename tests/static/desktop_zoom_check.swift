@@ -11,6 +11,7 @@ import WebKit
                                    styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(delegate, name: "zoom")
+        configuration.userContentController.add(delegate, name: "hideDone")
         delegate.webView = WebView(frame: delegate.window.contentView!.bounds, configuration: configuration)
         delegate.window.contentView = delegate.webView
         delegate.buildMenu()
@@ -75,6 +76,42 @@ import WebKit
         result["focusedAfter"] = js("document.activeElement.id") as? String ?? ""
         result["draft"] = js("document.getElementById('draft').value") as? String ?? ""
         result["pageKnowsZoom"] = js("window.verticalsPageZoom") as? Double ?? 0
+
+        // View → Appearance: the page's prefers-color-scheme follows the choice, and the checkmark shows it.
+        defer { defaults.removeObject(forKey: "Appearance") }
+        let choices = view.items.first { $0.title == "Appearance" }!.submenu!
+        result["appearances"] = choices.items.map(\.title)
+        func choose(_ title: String) -> [String: Any] {
+            let choice = choices.items.first { $0.title == title }!
+            choices.performActionForItem(at: choices.index(of: choice))
+            let dark = "matchMedia('(prefers-color-scheme: dark)').matches"
+            let wanted = title == "System" ? js(dark) as? Bool : title == "Dark"
+            spin { js(dark) as? Bool == wanted }
+            choices.items.forEach { _ = delegate.validateMenuItem($0) }
+            return ["dark": js(dark) as? Bool ?? false, "saved": defaults.string(forKey: "Appearance") ?? "",
+                    "checked": choices.items.filter { $0.state == .on }.map(\.title),
+                    "draft": js("document.getElementById('draft').value") as? String ?? ""]
+        }
+        result["dark"] = choose("Dark")
+        result["light"] = choose("Light")
+        result["system"] = choose("System")
+        result["systemFollowsMacOS"] = NSApp.appearance == nil
+
+        // View → Hide Completed Goals: the item asks the page to switch, and its tick follows what the page answers.
+        defer { defaults.removeObject(forKey: "HideCompletedGoals") }
+        _ = js("window.hidesDone = false; window.verticalsToggleHideDone = () => { window.hidesDone = !window.hidesDone;"
+               + " window.webkit.messageHandlers.hideDone.postMessage(window.hidesDone) }")
+        let hide = view.items.first { $0.title == "Hide Completed Goals" }!
+        result["hideDoneKey"] = [hide.keyEquivalent, hide.keyEquivalentModifierMask == [.command, .shift] ? "shift-command" : "other"]
+        var ticks: [Bool] = []
+        for wanted in [true, false] {
+            view.performActionForItem(at: view.index(of: hide))
+            spin { defaults.bool(forKey: "HideCompletedGoals") == wanted }
+            _ = delegate.validateMenuItem(hide)
+            ticks.append(hide.state == .on)
+        }
+        result["hideDoneTicks"] = ticks
+        result["pageHidesDone"] = js("window.hidesDone") as? Bool ?? true
 
         // Zoom never owns the typing, clipboard, undo, or Reduce Motion shortcuts.
         result["commandCHandledByZoom"] = press("c")

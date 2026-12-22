@@ -13,7 +13,7 @@ ORM, zero migration autogenerator, zero analytics/telemetry/updater, zero foreig
 the built bundle — runs unconditionally, as it always did.
 
 `docs/E2E.md` also refers to `uv.lock` throughout as though it is the Python lockfile; this
-project has no `uv.lock` (or any `requirements*.txt`) anywhere — direct dependencies are pinned
+project has no `uv.lock` (the app's build alone installs from `desktop/macos/requirements.txt`) — direct dependencies are pinned
 by exact `==` versions straight in `pyproject.toml`, installed with plain `pip` into `.venv`. Both
 are recorded in `docs/PENDING_DOC_FIXES.md`. `conftest.venv_dist_info_names()` is the degrading
 proxy for "what actually landed, transitively" that a `uv.lock` scan would otherwise give; the
