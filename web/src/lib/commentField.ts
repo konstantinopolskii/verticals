@@ -32,7 +32,7 @@ const PLACE_WAIT = 250
 const CARD_FADE = 200
 /** How long after the voice the kit takes at most (470 ms) to open the list of what was said; no list by then, and nothing
     was. */
-const LIST_WAIT = 520
+const LIST_WAIT = 600
 const detailOf = (event: Event): KitDetail => (event as CustomEvent<KitDetail>).detail ?? {}
 const isField = (detail: KitDetail): boolean => !!detail.kind && FIELD_KINDS.has(detail.kind)
 

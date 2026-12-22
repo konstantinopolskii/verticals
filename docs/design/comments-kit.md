@@ -51,8 +51,8 @@ person runs their own.
 
 The recogniser is one HTTP call: `POST <address>?lang=ru|en|auto` with `Authorization: Bearer <key>`, the record as the
 body (`audio/wav`, `audio/webm`, `audio/mp4` or `audio/ogg`, at most 10 MB), answered with `200 {"text": "…"}`. While it
-wakes it may answer `503` with `Retry-After` in seconds; the server asks again. `tools/voice-recogniser/` holds two ready
-ones:
+wakes it may answer `503` with `Retry-After` in seconds; the server asks again. The board asks for `auto`: it is in English
+whoever speaks, so the recogniser hears the language for itself. `tools/voice-recogniser/` holds two ready ones:
 
 - `worker.mjs`: on your own Cloudflare account, Whisper on Workers AI. See its header for `wrangler deploy` and the key.
 - `local.py`: on your own computer, Whisper through `faster-whisper`. See its header.

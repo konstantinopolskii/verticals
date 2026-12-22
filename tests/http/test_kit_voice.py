@@ -198,7 +198,7 @@ def test_a_record_is_kept_and_its_words_come_once_the_recogniser_wakes(server_fa
         # A spoken reply, from Safari: its type with codecs, kept as .m4a; no words heard is 'empty'.
         recogniser.script = [(200, {}, {"text": "  ", "lang": "en", "dur": 0.4})]
         replied = _send(client, page, content_type="audio/mp4;codecs=mp4a.40.2", parent=comment["id"], team="1",
-                        dur="0.4", lang="auto")
+                        dur="0.4", lang="en")
         assert replied.status_code == 201, replied.text
         reply = replied.json()["comment"]
         reply_voice = VOICE_SRC.match(reply["voice"]["src"]).group(1)
@@ -284,8 +284,9 @@ def test_a_phrase_is_passed_through_with_the_recognisers_wait(server_factory, tm
         assert (words.status_code, words.json()) == (200, {"text": "hello there"})
         assert phrase().status_code == 502
         assert phrase(cont="0").json() == {"retry": 5}  # no Retry-After: the widget's default wait
-        assert [recogniser.query(i) for i in range(4)] == [{"lang": ["en"], "cont": ["1"]}] * 3 + [
-            {"lang": ["en"], "cont": ["0"]}
+        # The kit sends its page's language, English here whoever speaks: the recogniser is asked to hear it for itself.
+        assert [recogniser.query(i) for i in range(4)] == [{"lang": ["auto"], "cont": ["1"]}] * 3 + [
+            {"lang": ["auto"], "cont": ["0"]}
         ]
         sent_types = {v for r in recogniser.requests for k, v in r["headers"].items() if k.lower() == "content-type"}
         assert sent_types == {"audio/wav"}

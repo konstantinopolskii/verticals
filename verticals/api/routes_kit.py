@@ -242,6 +242,13 @@ def kit_voice(request: Request) -> dict:
     return {"voice": records.voice_on(request.app.state.config)}
 
 
+def _spoken(query: dict[str, str]) -> str:
+    """The language to listen for. The kit sends its page's, and the board is in English whoever speaks: 'en' says nothing
+    about them, so the recogniser hears it for itself."""
+    lang = comment_voice.validate_lang(query.get("lang") or "auto")
+    return "auto" if lang == "en" else lang
+
+
 def _seconds(value: str) -> float:
     """The widget's `dur` ('12.3'); none given is 0, and `core/` refuses what is not a sane length."""
     try:
@@ -261,7 +268,7 @@ def _take_record(request: Request, response: Response, query: dict[str, str], bo
         raise NotFound("voice comments are off", id="voice")
     goal_id, doc_id = _target(query.get("page", ""))
     content_type = comment_voice.record_type(request.headers.get("content-type"))
-    lang = comment_voice.validate_lang(query.get("lang") or "auto")
+    lang = _spoken(query)
     dur = _seconds(query.get("dur", ""))
     _flag(query.get("team", ""), "team")
     if not body:
@@ -314,7 +321,7 @@ def _phrase(request: Request, query: dict[str, str], body: bytes) -> JSONRespons
     if rec is None:
         raise NotFound("voice comments are off", id="voice")
     goal_id, doc_id = _target(query.get("page", ""))
-    lang = comment_voice.validate_lang(query.get("lang") or "auto")
+    lang = _spoken(query)
     cont = _flag(query.get("cont", ""), "cont")
     if comment_voice.record_type(request.headers.get("content-type")) != "audio/wav":
         raise ValidationError("a phrase is audio/wav", field="content-type")
