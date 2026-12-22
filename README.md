@@ -16,7 +16,7 @@ Agents write almost all of the code; two of us hold the bar and aim for an Apple
 Most of what you see we still don't like, so tell us what you hate. For now, expect things to break.
 
 It runs on your Mac and keeps your data there. You need Claude Code or Codex, signed in.
-The light and dark appearance follows macOS automatically, including changes while the app is open.
+The light and dark appearance follows macOS, including changes while the app is open, or stays Light or Dark from View → Appearance.
 Dark appearance uses soft grey text while keeping task and document text readable.
 The app is in [Releases](https://github.com/konstantinopolskii/verticals/releases); it still
 carries its old name, Verticals. Open source under the GNU Affero General Public License v3.0,
@@ -24,7 +24,9 @@ see [License](#license).
 
 ## Native local startup
 
-Requires Python 3.12, Node 22+ with npm, PostgreSQL 16 including pg_trgm.
+Requires Python 3.12, Node 22+ with npm, PostgreSQL 16 including pg_trgm and ICU support.
+Search ignores letter case in titles and notes, including Cyrillic, even in databases
+initialized with locale C.
 No system database service needed. Homebrew/Linux binaries are detected; override
 with VERTICALS_PG_BIN pointing to the PostgreSQL bin directory.
 
@@ -38,17 +40,39 @@ Ctrl-C stops services; edits persist in ignored `.local-verticals/`. Never delet
 directory merely to stop the app. API: loopback 8099; PostgreSQL: loopback 55439.
 Occupied ports fail without killing anything. No production credentials needed.
 
-Setup verifies bundled UI archives against the lockfile, installs dependencies,
+Setup installs dependencies,
 typechecks and builds. Start migrates and rebuilds with the local instance's token.
 This is a local preview, not a public server. Never publish its generated bundle:
 it contains the local token. MCP is not started by the UI launcher. Docker is optional.
+
+### Windows
+
+The same two commands, with `python` (or `py -3.12`) instead of `python3`. PostgreSQL 16 is
+found at the EDB installer's default `C:\Program Files\PostgreSQL\16\bin`, or, without admin
+rights, unpack the server binaries zip from EnterpriseDB
+(`postgresql-16.x-windows-x64-binaries.zip`: its `bin`, `lib` and `share`) into
+`%LOCALAPPDATA%\Programs\PostgreSQL\16`. Anywhere else: set `VERTICALS_PG_BIN`.
+The database runs only while the launcher does; no Windows service is installed. Closing the
+launcher's console window stops everything as Ctrl-C does. A database left running by a killed
+launcher is reused by the next start, on every system. What differs between the systems lives in
+`verticals/host/` (`posix.py`, `windows.py`); the launchers themselves are the same everywhere.
+The desktop launcher with the agent chat runs on Windows too: see `desktop/README.md`.
+
+`.claude/skills/` holds symlinks. Git checks them out as plain files unless symlinks are
+allowed (Developer Mode, then `git config core.symlinks true` and a fresh checkout); without
+that, Claude Code does not see the repository's skills.
 
 ## Collaboration
 
 Submit changes as pull requests against `main`, one task each, opened with `tools/pr.py`
 (the `verticals-pr` skill below has the rules; `.github/workflows/pr-rules.yml` checks their form on GitHub).
 Edit web/src for UI, verticals/core for domain behavior, verticals/db/migrations for schema.
-Do not edit generated bundles or vendor archives. Do not commit secrets or real user data.
+Do not edit generated bundles. Do not commit secrets or real user data.
+
+Components and their states can be seen apart from the app in Storybook:
+`npm --prefix web run storybook` (http://127.0.0.1:6006) or `npm --prefix web run build-storybook`.
+A story sits next to its component as `Name.stories.tsx` and takes its data as props, with English
+sample text; it needs no backend.
 
 ## Agent skills
 
@@ -110,11 +134,10 @@ Thanks to
 ## License
 
 Vertical is licensed under the GNU Affero General Public License v3.0, see `LICENSE`.
-The package vendored in `web/vendor/` (`@konstantinopolskii/design-system`, version 2.1.1) is under the
-same license.
+The design system in `web/src/design/` grew from the kk-agentic-ds design system,
+under the same license.
 Three parts keep their own terms:
 
-- `web/vendor/konstantinopolskii-design-system-2.1.1.tgz`: the Commissioner font inside it,
-  under the SIL Open Font License 1.1 (its `OFL.txt` is in the archive).
-- `web/public/fonts/`: Inter, under the SIL Open Font License 1.1.
+- `web/src/design/fonts/commissioner/`: the Commissioner font, under the SIL Open Font License 1.1
+  (`OFL.txt` beside it).
 - `desktop/chat/ui/assets/`: logos of other companies, which belong to their owners.

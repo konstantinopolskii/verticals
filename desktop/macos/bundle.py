@@ -143,8 +143,10 @@ def copy_python():
     sign(libpython)
     python = RES / "python/bin/python3.12"
     log("python dependencies")
-    # Dependencies only; verticals itself runs from Resources/verticals (with its SQL files).
-    sh("uv", "pip", "install", "--quiet", "--python", python, "--target", RES / "site", "-r", REPO / "pyproject.toml")
+    # Dependencies only; verticals itself runs from Resources/verticals (with its SQL files). The versions and hashes
+    # are requirements.txt's, so a package released since the last build changes nothing here.
+    sh("uv", "pip", "install", "--quiet", "--python", python, "--target", RES / "site", "--require-hashes", "--no-deps",
+       "-r", ROOT / "macos/requirements.txt")
     for p in (RES / "site").glob("bin"):
         shutil.rmtree(p)
     for record in (RES / "site").glob("*.dist-info/RECORD"):
@@ -226,7 +228,7 @@ def build_launcher():
     log("launcher")
     (APP / "Contents/MacOS").mkdir(parents=True, exist_ok=True)
     sh("swiftc", "-O", "-parse-as-library", "-target", "arm64-apple-macos13.0", "-o", APP / "Contents/MacOS/Verticals",
-       *(ROOT / "macos" / name for name in ("Verticals.swift", "AppLinks.swift", "Updater.swift", "UpdateIndicator.swift")))
+       *(ROOT / "macos" / name for name in ("Verticals.swift", "AppLinks.swift", "Updater.swift", "UpdateIndicator.swift", "QuickEntry.swift", "QuickEntryKeys.swift")))
     shutil.copy2(ICON, RES / "AppIcon.icns")
     (APP / "Contents/Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

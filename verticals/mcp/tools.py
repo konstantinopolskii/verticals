@@ -60,6 +60,7 @@ from verticals.mcp import due_ack as mcp_due_ack
 from verticals.mcp import evidence as mcp_evidence
 from verticals.mcp import park as mcp_park
 from verticals.mcp import privacy as mcp_privacy
+from verticals.mcp import quick_entry as mcp_quick_entry
 from verticals.mcp import session as mcp_session
 from verticals.mcp import sizes as mcp_sizes
 from verticals.mcp import sources as mcp_sources
@@ -108,7 +109,7 @@ TOOLS: tuple[types.Tool, ...] = (
     types.Tool(name="schedule", description="Set or clear a goal's vertical and anchor date.", input_schema=SCHEDULE_SCHEMA),
     types.Tool(name="reparent", description="Move a goal under a new parent, or detach it to the root.", input_schema=REPARENT_SCHEMA),
     types.Tool(name="delete", description="Remove a goal. Refuses a non-empty subtree unless cascade is true.", input_schema=DELETE_SCHEMA),
-) + mcp_evidence.TOOLS + mcp_park.TOOLS + mcp_tags.TOOLS + mcp_sizes.TOOLS + mcp_due_ack.TOOLS + mcp_docs.TOOLS + mcp_comments.TOOLS + mcp_privacy.TOOLS + mcp_session.TOOLS + mcp_sources.TOOLS
+) + mcp_evidence.TOOLS + mcp_park.TOOLS + mcp_tags.TOOLS + mcp_sizes.TOOLS + mcp_due_ack.TOOLS + mcp_docs.TOOLS + mcp_comments.TOOLS + mcp_privacy.TOOLS + mcp_session.TOOLS + mcp_sources.TOOLS + mcp_quick_entry.TOOLS
 
 _SCHEMAS: dict[str, dict[str, Any]] = {t.name: t.input_schema for t in TOOLS}
 
@@ -420,11 +421,7 @@ def _handle_outline(conn: psycopg.Connection, owner: str, args: dict[str, Any]) 
         # to harvest here — the evidence map stays empty rather than silently keying off a
         # different node set than the one actually printed.
         md = core_markdown.goal_map(conn, owner=owner, id=args.get("id"), depth=depth)
-        return types.CallToolResult(
-            content=[types.TextContent(type="text", text=md)],
-            structured_content={"evidence": {}},
-            is_error=False,
-        )
+        return ok(md, {"evidence": {}}, text_as="outline")
 
     if "id" not in args:
         raise ValidationError("id is required for every mode except 'map'", field="id")
@@ -436,15 +433,12 @@ def _handle_outline(conn: psycopg.Connection, owner: str, args: dict[str, Any]) 
     if mode == "headlines+docs":
         md = _outline_with_doc_links(conn, owner=owner, md=md)
 
-    # The markdown itself stays the `content` (this tool's founding shape); the evidence map is
-    # the one structured field WP-33 adds beside it, keyed by the ids already inline in the text
-    # — unaffected by `mode`, since every mode keeps every node line, id inline, verbatim.
+    # The markdown is the answer: the first text block, and `outline` in the structured object,
+    # which is all a client such as Claude Code shows its model. The evidence map beside it is
+    # keyed by the ids already inline in the text — unaffected by `mode`, since every mode keeps
+    # every node line, id inline, verbatim.
     summaries = core_evidence.summaries_for(conn, owner=owner, ids=_OUTLINE_ID_RE.findall(md))
-    return types.CallToolResult(
-        content=[types.TextContent(type="text", text=md)],
-        structured_content={"evidence": summaries},
-        is_error=False,
-    )
+    return ok(md, {"evidence": summaries}, text_as="outline")
 
 
 def _handle_search(conn: psycopg.Connection, owner: str, args: dict[str, Any]) -> types.CallToolResult:
@@ -659,7 +653,7 @@ _HANDLERS: dict[str, Any] = {
     "source": mcp_sources.handle_source,
 }
 # Handlers that are also told where the desktop app is (`Config.gateway_url`): the link of a session to a task is the app's to keep.
-_GATEWAY_HANDLERS: dict[str, Any] = {"session_link": mcp_session.handle_session_link}
+_GATEWAY_HANDLERS: dict[str, Any] = {"session_link": mcp_session.handle_session_link, "quick_entry_binding": mcp_quick_entry.handle}
 
 
 # --- entrypoint --------------------------------------------------------------------------------
