@@ -143,8 +143,10 @@ def copy_python():
     sign(libpython)
     python = RES / "python/bin/python3.12"
     log("python dependencies")
-    # Dependencies only; verticals itself runs from Resources/verticals (with its SQL files).
-    sh("uv", "pip", "install", "--quiet", "--python", python, "--target", RES / "site", "-r", REPO / "pyproject.toml")
+    # Dependencies only; verticals itself runs from Resources/verticals (with its SQL files). The versions and hashes
+    # are requirements.txt's, so a package released since the last build changes nothing here.
+    sh("uv", "pip", "install", "--quiet", "--python", python, "--target", RES / "site", "--require-hashes", "--no-deps",
+       "-r", ROOT / "macos/requirements.txt")
     for p in (RES / "site").glob("bin"):
         shutil.rmtree(p)
     for record in (RES / "site").glob("*.dist-info/RECORD"):

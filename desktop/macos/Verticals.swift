@@ -17,6 +17,9 @@ let mcpURL = "http://127.0.0.1:\(mcpPort)/mcp"
 // `-ReleasesAPI <url>` on the command line points the updater elsewhere (tests).
 let releasesAPI = URL(string: UserDefaults.standard.string(forKey: "ReleasesAPI")
     ?? "https://api.github.com/repos/konstantinopolskii/verticals/releases/latest")!
+// Every release, the dev builds among them: what the updater reads with Developer Builds on.
+let allReleasesAPI = URL(string: UserDefaults.standard.string(forKey: "ReleasesAPI")
+    ?? "https://api.github.com/repos/konstantinopolskii/verticals/releases")!
 
 // MEDIA_DECISION
 /// The microphone, for a call that leaves voice comments (docs/design/comments-kit.md): only the board's own page gets it,
@@ -90,7 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         buildTray()
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.userContentController.add(PageChoice(key: "MorningReport"), name: "morningReport")
         config.userContentController.add(self, name: "zoom")
+        config.userContentController.add(self, name: "hideDone")
         webView = WebView(frame: .zero, configuration: config)
         webView.underPageBackgroundColor = Self.pageColor
         let zoom = UserDefaults.standard.double(forKey: "PageZoom")
@@ -553,6 +558,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: updates
 
+    @objc func toggleDeveloperBuilds(_ sender: Any?) { updater.setDeveloperBuilds(!updater.developerBuilds) }
+
     // The answer comes in the title bar, so a check from the menu bar icon opens the window.
     @objc func checkForUpdatesNow(_ sender: Any?) {
         if !window.isVisible { showWindow(nil) }
@@ -708,8 +715,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc func actualSize(_ sender: Any?) { setPageZoom(1) }
 
-    // The developer panel uses the same native zoom as the View menu and its shortcuts.
+    // The developer panel uses the same native zoom as the View menu and its shortcuts. The page also says whether it
+    // hides completed goals, which ticks that View menu item.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "hideDone", let on = (message.body as? NSNumber)?.boolValue {
+            UserDefaults.standard.set(on, forKey: "HideCompletedGoals")
+            return
+        }
         guard message.name == "zoom", let value = (message.body as? NSNumber)?.doubleValue else { return }
         setPageZoom(value)
     }
@@ -741,6 +753,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let updates = item("Check for Updates…", #selector(checkForUpdatesNow(_:)), "")
         updates.target = self
         app.addItem(updates)
+        let developerBuilds = item("Developer Builds", #selector(toggleDeveloperBuilds(_:)), "")
+        developerBuilds.target = self
+        developerBuilds.toolTip = "Also update to the builds made between releases"
+        app.addItem(developerBuilds)
+        app.addItem(.separator())
+        let morningItem = item("Morning Report", #selector(toggleMorningReport(_:)), "")
+        morningItem.target = self
+        app.addItem(morningItem)
         app.addItem(.separator())
         app.addItem(item("Hide Verticals", #selector(NSApplication.hide(_:)), "h"))
         app.addItem(.separator())
@@ -775,6 +795,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         equals.allowsKeyEquivalentWhenHidden = true
         view.addItem(equals)
         view.addItem(.separator())
+        let hideDoneItem = item("Hide Completed Goals", #selector(toggleHideDone(_:)), "h", [.command, .shift])
+        hideDoneItem.target = self
+        view.addItem(hideDoneItem)
         let motionItem = item("Reduce Motion", #selector(toggleReduceMotion(_:)), "")
         motionItem.target = self
         view.addItem(motionItem)
@@ -792,12 +815,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let win = NSMenu(title: "Window")
         win.addItem(item("Minimize", #selector(NSWindow.miniaturize(_:)), "m"))
         win.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w"))
-        for (title, menu) in [("Verticals", app), ("Edit", edit), ("View", view), ("Window", win)] {
+        let help = NSMenu(title: "Help")
+        let shortcutsItem = item("Keyboard Shortcuts", #selector(showKeyboardShortcuts(_:)), "/")
+        shortcutsItem.target = self
+        help.addItem(shortcutsItem)
+        for (title, menu) in [("Verticals", app), ("Edit", edit), ("View", view), ("Window", win), ("Help", help)] {
             let top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             top.submenu = menu
             main.addItem(top)
         }
         NSApp.mainMenu = main
+        NSApp.helpMenu = help
+    }
+}
+
+// MARK: Morning Report (app menu), desktop/README.md
+//
+// On until switched off. The page keeps the choice (web/src/lib/morningSwitch.ts), since it is the page that asks the
+// agent for the day's report. The item asks the page to switch; its tick shows what the page last said (the
+// `morningReport` message), kept in the app's defaults (`MorningReport`) so the tick is right before the page has loaded.
+extension AppDelegate {
+    @objc func toggleMorningReport(_ sender: Any?) {
+        webView?.evaluateJavaScript("window.verticalsToggleMorningReport && window.verticalsToggleMorningReport()")
+    }
+}
+
+/// A choice the page keeps and reports as true or false, saved in the app's defaults under `key` for a menu item's tick.
+final class PageChoice: NSObject, WKScriptMessageHandler {
+    let key: String
+    init(key: String) { self.key = key }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let on = (message.body as? NSNumber)?.boolValue { UserDefaults.standard.set(on, forKey: key) }
     }
 }
 
@@ -825,13 +874,34 @@ extension AppDelegate: NSMenuItemValidation {
     // The checkmark is read when the menu opens, so it follows macOS while the person has not chosen.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleReduceMotion(_:)) { item.state = reduceMotion ? .on : .off }
+        if item.action == #selector(toggleDeveloperBuilds(_:)) { item.state = updater?.developerBuilds == true ? .on : .off }
+        if item.action == #selector(toggleMorningReport(_:)) {
+            item.state = (UserDefaults.standard.object(forKey: "MorningReport") as? Bool ?? true) ? .on : .off
+            return webView != nil
+        }
         if item.action == #selector(chooseAppearance(_:)) {
             item.state = item.representedObject as? String == appearanceChoice ? .on : .off
+        }
+        if item.action == #selector(toggleHideDone(_:)) {
+            item.state = UserDefaults.standard.bool(forKey: "HideCompletedGoals") ? .on : .off
+            return webView != nil
         }
         if item.action == #selector(zoomIn(_:)) { return webView != nil && webView.pageZoom < 2 }
         if item.action == #selector(zoomOut(_:)) { return webView != nil && webView.pageZoom > 0.5 }
         if item.action == #selector(actualSize(_:)) { return webView != nil }
+        if item.action == #selector(showKeyboardShortcuts(_:)) { return webView != nil }
         return true
+    }
+}
+
+// MARK: Hide Completed Goals (View menu), docs/design/hide-completed.md
+//
+// The page keeps the choice (web/src/lib/hideDone.ts): its ⇧⌘H reaches the page before this menu, so the page is the one
+// place that switches it. The item asks the page to switch; its tick shows what the page last said (the `hideDone`
+// message), kept in the app's defaults (`HideCompletedGoals`) so the tick is right before the page has loaded.
+extension AppDelegate {
+    @objc func toggleHideDone(_ sender: Any?) {
+        webView?.evaluateJavaScript("window.verticalsToggleHideDone && window.verticalsToggleHideDone()")
     }
 }
 
@@ -851,6 +921,16 @@ extension AppDelegate {
     @objc func chooseAppearance(_ sender: NSMenuItem) {
         UserDefaults.standard.set(sender.representedObject as? String, forKey: "Appearance")
         applyAppearance()
+    }
+}
+
+// MARK: Keyboard Shortcuts (Help menu), docs/design/keyboard-guide.md
+//
+// The guide is the page's own dialog; no button for it stands on the board, so in the app it opens from here or with ?
+// on the board. The page's keys ignore ⌘/, so it reaches this item from any view.
+extension AppDelegate {
+    @objc func showKeyboardShortcuts(_ sender: Any?) {
+        webView?.evaluateJavaScript("window.verticalsOpenKeyboardGuide && window.verticalsOpenKeyboardGuide()")
     }
 }
 

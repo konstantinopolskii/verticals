@@ -37,6 +37,7 @@ import { recaptureRowRects, scheduleOrdering, type DragState } from './lib/drag'
 import { createDragActions } from './lib/dragActions'
 import { toColumnData } from './lib/boardProjection'
 import { placeAfterCheck, settlingDone } from './lib/completionMotion'
+import { hideDone } from './lib/hideDone'
 import { createDayRollover } from './lib/dayRollover'
 import { createSearchActions } from './lib/search'
 import { cascadeToastText, verticalMenuLabel, messageForError, placementParentVertical, placementScheduleError } from './lib/scheduleFeedback'
@@ -96,8 +97,6 @@ interface State {
   valueFilter: string | null
   /** Mount detail late, then retain it so modal close cleanup always runs. */
   hasOpenedGoal: boolean
-  /** Ids whose child lists are locally collapsed. Lists are expanded by default. */
-  collapsed: string[]
   /** COMPACT_BOARD_HANDOFF.md §3: the one expanded column (at most one, toggle), or null for
    *  all-compact. Session-only view state by ruling — never persisted, never sent anywhere. */
   expandedVertical: string | null
@@ -129,7 +128,6 @@ const state = reactive<State>({
   goalDetail: null,
   goalDetailLoading: false,
   hasOpenedGoal: false,
-  collapsed: viewState.readCollapsed(),
   expandedVertical: null,
   hoverChainId: null,
   restChainId: null,
@@ -293,7 +291,7 @@ const projectedColumns: ComputedRef<BoardColumnData[]> = computed(() => {
   // board is currently ON (owner report 2026-08-10). `anchor_date` is always present on a loaded
   // board; the fallback only covers the type, never a real payload.
   const anchor = localDate(board.anchor_date ?? isoDate(today))
-  return board.columns.map((c) => toColumnData(c, board, anchor, today, projectTags, null, settlingDone))
+  return board.columns.map((c) => toColumnData(c, board, anchor, today, projectTags, null, settlingDone, hideDone.value))
 })
 /** Which column is wide is laid over the projection, not built into it: widening a column keeps every card's data as it
  *  was, so the cards don't all draw themselves again (flow 4: the first opening's redrawing went from 20.7 to 13.2 ms in a
@@ -506,10 +504,6 @@ async function parkGoal(id: string): Promise<void> {
 // incumbent's behaviour); click-to-select plus the bulk bar was this board's own invention. Bulk
 // update stays reachable over HTTP/MCP only (`PATCH /api/goals` with `ids[]`, S-44/S-133) — the
 // F5 manifest records that with a `null` ui_selector, the same shape `reorder` once had.
-
-// Expand/collapse (nested subgoal lists): moved to `lib/boardViewState.ts` (S-90a) — thin binds.
-const isCollapsed = (id: string): boolean => viewState.isCollapsed(state, id)
-const toggleCollapsed = (id: string): void => viewState.toggleCollapsed(state, id)
 
 // --- reparent (S-67) ---------------------------------------------------------------------------
 
@@ -738,8 +732,6 @@ export const store = {
   parentVertical,
   boardGoalHost,
   sameVerticalParentId,
-  isCollapsed,
-  toggleCollapsed,
   reparentTargets,
   pointerDownCard,
   pointerMoveDrag,

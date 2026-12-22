@@ -10,7 +10,8 @@
 // done (desktop/chat/morning_flow.py; docs/design/morning-quality.md): the field shows the step meanwhile. The comments you
 // left in the last report are on their tasks by then (the server's answer to `beginMorning`), and the ask lists them.
 import { beginMorning, type LandedComment } from './api'
-import { agentChat, newThread, send } from './agentChat'
+import { morningReport } from './morningSwitch'
+import { agentChat, backgroundMorning, followThread, newThread, send } from './agentChat'
 import { commandFilter } from './commandFilter'
 
 /** The hour the report is asked for (KK's round 2 call "rule time": 07:00 until he names another). */
@@ -58,6 +59,13 @@ function ask(today: string, taskId: string, landed: LandedComment[]): void {
   void send(morningAsk(today, taskId, landed), { morning: { day: today, task: taskId } }, { sources: 'connected' })
 }
 
+/** The day is taken. If the desktop's background timer took it, its conversation shows here once, as the window's own. */
+async function follow(today: string): Promise<void> {
+  const run = await backgroundMorning()
+  if (!run || run.day !== today || !free() || agentChat.threads.some((thread) => thread.id === run.session)) return
+  followThread(run.session, { id: run.task, title: MORNING_TITLE }, run.provider)
+}
+
 let looking = false
 /** A day the server gave us that was not asked at once because you were busy by the time it answered. */
 let owed: { day: string; task: string; landed: LandedComment[] } | null = null
@@ -66,9 +74,9 @@ let owed: { day: string; task: string; landed: LandedComment[] } | null = null
  *  once. The server decides which ask is the day's one (POST /api/morning), not a flag in this browser, so a second
  *  window, a restart or a cleared cache never asks again; it also makes or moves the one open "Morning report" task to
  *  today, and the ask names it (docs/design/agent-fixes.md, fixes 3 and 2). Not while you talk with the agent or type:
- *  then it waits for the next look. */
+ *  then it waits for the next look. Never while Verticals → Morning Report is off on this device (`morningSwitch.ts`). */
 export async function ensureMorning(today: string, now: Date = new Date()): Promise<boolean> {
-  if (now.getHours() < MORNING_HOUR || !free() || looking) return false
+  if (!morningReport.value || now.getHours() < MORNING_HOUR || !free() || looking) return false
   if (owed && owed.day === today) {
     const { task, landed } = owed
     owed = null
@@ -79,7 +87,7 @@ export async function ensureMorning(today: string, now: Date = new Date()): Prom
   looking = true
   try {
     const { asked, task_id: task, landed = [] } = await beginMorning(today)
-    if (!asked || !task) return false
+    if (!asked || !task) { await follow(today); return false }
     // The day is ours now; if you began to talk while the server answered, it waits for the next look.
     if (!free()) { owed = { day: today, task, landed }; return false }
     ask(today, task, landed)

@@ -30,15 +30,24 @@ launcher has its own ports, database, state directory and UI build.
   `api.log` and `mcp.log`: a small rotating file (three files of 200 kB at most) of what the agent was asked to be and did,
   that is, event kinds, tool names, flags, durations and exit details, never your words, the agent's, tool inputs or
   titles, so a bug report can carry its last lines.
+- `chat/morning_schedule.py` — checks the saved timezone every 30 seconds and starts the day's report after 07:00,
+  even when the window is inactive or suspended by macOS. The app's window saves its selected agent settings and the
+  Morning Report switch in the private state file `morning.json`; a browser with the same board does not. The timer waits
+  while an agent is working and uses the same atomic daily reservation as the window. The report and its conversation are
+  linked to the Morning report task, and a window that finds the day taken shows that conversation in its field: the
+  steps, the asks and the answer (`follow` in `web/src/lib/morning.ts`). A failed dispatch is retained for retry.
+  The app must remain running: sleeping Macs catch up after wake, and a closed app catches up when opened.
 - `chat/agent_sessions.py` — the sessions of tasks (docs/design/task-sessions.md). A session is a file its agent writes
   (Claude Code's `projects/<folder>/<id>.jsonl`, Codex's `sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl`, under
   `CLAUDE_CONFIG_DIR` / `CODEX_HOME`, else `~/.claude` / `~/.codex`), and Vertical reads only its size and modified time:
   never a byte of what is in it, no model, no token. The gateway keeps each task's sessions in `chat-sessions.json`
   (`GET /__chat/sessions` is what the board polls), looks at their files every two seconds (a stat each), marks one that grew
   while Vertical wasn't driving it as "continued in Claude/Codex", and opens one where it lives (`POST /__chat/open`: a Codex
-  thread by `codex://threads/<id>`, a Claude session in Terminal by `claude --resume <id>` from its folder). A session begun
-  from a task starts with its link, `verticals://goal/<id>`; the MCP tool `session_link` (the MCP server is told where the
-  gateway is by `--gateway-url`) ties a session begun in Claude Code or Codex to a task, and it is the only way one is linked.
+  thread in the Codex app by `codex://threads/<id>`, a Claude session in the Claude app by `claude://resume?session=<id>`;
+  in Terminal by `claude --resume <id>` from its folder on a Mac without the Claude app, or when `agents.env` keeps Vertical's
+  Claude under another account's folder, which the Claude app does not read). A session begun from a task starts with its
+  link, `verticals://goal/<id>`; the MCP tool `session_link` (the MCP server is told where the gateway is by `--gateway-url`)
+  ties a session begun in Claude Code or Codex to a task, and it is the only way one is linked.
 - `chat/report_facts.py`, `chat/report_kind.py` and `chat/prompt-report.md` — what a report carries from the app
   (`GET /__report/facts`: the version, the Mac, and for a bug the last lines of `app.log`, `api.log` and `agent.log` with
   every word of the board left out), whether the words are a bug or a request (`POST /__chat/report-kind`), and what the
@@ -64,6 +73,14 @@ update popover and page take the choice: the app sets its own appearance, and th
 follows the web view's (`web/src/design/tokens.css`). A change updates an open window immediately and keeps the current view
 and draft.
 
+## Hide Completed Goals
+
+View → Hide Completed Goals (⇧⌘H) is a checkmark above Reduce Motion: with it on, the board leaves done goals out of its
+columns, steps under a goal too (docs/design/hide-completed.md). The page keeps the choice on this device
+(`web/src/lib/hideDone.ts`) and takes ⇧⌘H itself, so the keys work in a browser too and never reach the menu; the item
+asks the page to switch (`window.verticalsToggleHideDone`), and its tick shows what the page last reported through the
+`hideDone` message (`HideCompletedGoals` in the app's defaults).
+
 ## Reduce Motion
 
 View → Reduce Motion is a checkmark between Reload and Enter Full Screen. It starts as macOS's own Reduce motion
@@ -75,6 +92,15 @@ nothing there while no choice is made, so the page asks macOS as a browser does.
 `prefers-reduced-motion` obeys the answer: styles through `web/vite.config.ts`, which copies every such block under
 the switch, and scripts through `reducedMotion()` in `web/src/lib/motion.ts`. A column bounces at its ends
 (`overscroll-behavior: contain`) unless motion is reduced.
+
+## Morning Report
+
+Verticals → Morning Report is a checkmark under Check for Updates…, on until switched off. Off, this Mac no longer
+asks the agent for the day's report: no conversation starts at 07:00, and the "Morning report" task stays where it is
+(`ensureMorning` in `web/src/lib/morning.ts`). The page keeps the choice in its own storage
+(`web/src/lib/morningSwitch.ts`) and hands it to the background timer; the item asks the page to switch, and its tick
+shows what the page last said (`MorningReport` in the app's defaults). Switched back on, a day with no report yet gets
+it within five minutes. A browser with the board open keeps a choice of its own.
 
 ## Menu bar
 
@@ -96,6 +122,8 @@ board and MCP are running, and has:
 - A link `verticals://goal/<id>` — the app is registered for the `verticals` scheme: a click on one in Terminal or
   Codex brings the window forward and opens that task (`board/#goal/<id>`); a link in the board's own page does the same.
 - Open at Login — a login item (`SMAppService`); at login Vertical starts in the menu bar only.
+- Developer Builds, in the Verticals menu only — also update to the dev builds made between releases (see "Releases
+  and updates").
 - Restart Verticals — quits as Quit does and opens the app again on the same page; with an update downloaded it is
   the title bar's Restart. Also in the Verticals menu.
 - Quit Verticals — the only way, with ⌘Q, to stop the board and MCP.
@@ -206,6 +234,15 @@ A line above the list is what gets better for the person, in a few words: the ap
 the Update button. Without it the release installs at quit without a word, for fixes only. The `- `
 items are the notes in the card. Headings, comments and other lines stay on the release page.
 
+A dev build is `main` between two releases, for the people who work on Vertical:
+`gh workflow run desktop-release.yml -f build=dev`. The same workflow, with the same upgrade check, publishes it at once
+as a GitHub pre-release with the merged PRs' titles as its text. Its version is the latest release's with a fourth
+number, 0.7.1.1, 0.7.1.2 and so on, so the next release, 0.7.2, is newer than every dev build before it. An app takes
+dev builds only with Verticals → Developer Builds ticked: it then reads every release instead of the latest one and
+updates to the highest version, dev build or not, the same way as to a release. The click checks at once and drops a
+download made under the other choice. Unticked, the app stays on the dev build it has until a newer release comes;
+nothing goes back to an older version. A dev build is the same app on the same board, and its migrations stay.
+
 Updates never interrupt work:
 
 - The app asks the GitHub API for the latest release at launch and every 6 hours. A newer one
@@ -216,7 +253,12 @@ Updates never interrupt work:
   signature check then proves the result is the release byte for byte, and anything off falls back
   to `Verticals.zip`. `.pyc` files are built hash-based, so an unchanged runtime builds to the same
   bytes; a new Python, PostgreSQL or dependency changes the fingerprint and the next update is the
-  whole app. The release workflow runs `desktop/macos/lite_check.py` against the previous release.
+  whole app. The dependencies are the versions and hashes in `desktop/macos/requirements.txt`, the ones
+  `pyproject.toml` names and everything they bring, and the workflow names Python's exact version, so a package
+  released between two builds does not change the runtime. After a change to `pyproject.toml`'s dependencies, or to take
+  newer versions (`--upgrade`), write the file again:
+  `uv pip compile pyproject.toml --generate-hashes --python-version 3.12 --python-platform aarch64-apple-darwin --no-annotate -o desktop/macos/requirements.txt`.
+  PostgreSQL is Homebrew's current 16. The release workflow runs `desktop/macos/lite_check.py` against the previous release.
   The zip is checked against the asset's sha256, then the bundle id, the version and the
   signature. A failed background check shows nothing and comes back later (15 min, doubling up to
   6 h).
@@ -237,7 +279,7 @@ Updates never interrupt work:
   app and says why in the title bar.
 
 This needs the repository to be public: the app sends no GitHub token. For testing,
-`-ReleasesAPI <url>` points the check elsewhere and `-StateDir <path>` keeps the data apart (both
+`-ReleasesAPI <url>` points the check elsewhere (its answer may be one release or a list of them) and `-StateDir <path>` keeps the data apart (both
 also work as `defaults write` keys, so a relaunched app keeps them).
 
 The database survives an update three ways:

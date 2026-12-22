@@ -6,12 +6,19 @@ name: desktop release
 # app that already has it), release.json (the macOS it needs and the runtime's fingerprint) and
 # Verticals.dmg (first install). Its text starts from the merged PRs' titles: edit it on GitHub and
 # publish it; apps see the release only then.
+# With build = dev it publishes a pre-release v<latest release>.<n> at once, its text the merged PRs'
+# titles: only apps with Developer Builds ticked in the Verticals menu take it.
 
 on:
   workflow_dispatch:
     inputs:
+      build:
+        description: "release: a draft for everyone, published by hand. dev: a build for apps with Developer Builds on, published at once"
+        type: choice
+        options: [release, dev]
+        default: release
       bump:
-        description: "What goes up in the latest release's version: patch 0.5 → 0.5.1, minor → 0.6.0, major → 1.0.0"
+        description: "For a release, what goes up in the latest release's version: patch 0.5 → 0.5.1, minor → 0.6.0, major → 1.0.0"
         type: choice
         options: [patch, minor, major]
         default: patch
@@ -33,21 +40,34 @@ jobs:
 
       - name: Version
         env:
+          BUILD: ${{ inputs.build }}
           BUMP: ${{ inputs.bump }}
         run: |
-          last=$(gh release view --json tagName --jq .tagName 2>/dev/null || echo v0.2)
+          released=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          last=${released:-v0.2}
           IFS=. read -r major minor patch _ <<< "${last#v}"
           minor=${minor:-0} patch=${patch:-0}
-          case "$BUMP" in
-            major) version="$((major + 1)).0.0" ;;
-            minor) version="$major.$((minor + 1)).0" ;;
-            *) version="$major.$minor.$((patch + 1))" ;;
-          esac
+          existing=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if [ "$BUILD" = dev ]; then
+            # A fourth number after the latest release's three: 0.7.1.1, 0.7.1.2, … all below the next release.
+            base="$major.$minor.$patch"
+            build=$(sed -n "s/^v${base//./\\.}\.\([0-9][0-9]*\)$/\1/p" <<< "$existing" | sort -n | tail -n1)
+            version="$base.$((${build:-0} + 1))"
+            previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          else
+            case "$BUMP" in
+              major) version="$((major + 1)).0.0" ;;
+              minor) version="$major.$((minor + 1)).0" ;;
+              *) version="$major.$minor.$((patch + 1))" ;;
+            esac
+            previous=$released
+          fi
           [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::Not a version: $version"; exit 1; }
-          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qx "v$version"; then
+          if grep -qx "v$version" <<< "$existing"; then
             echo "::error::v$version exists already, published or as a draft"; exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v7
         with:
@@ -58,7 +78,7 @@ jobs:
       - name: Tools
         run: |
           brew install postgresql@16 uv
-          uv python install 3.12
+          uv python install 3.12.16
 
       - name: UI
         run: |
@@ -69,8 +89,12 @@ jobs:
         run: python3 desktop/macos/bundle.py --version "$VERSION"
 
       - name: Upgrade check
+        env:
+          BUILD: ${{ inputs.build }}
         run: |
-          tags=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName')
+          # A release is checked against the releases before it, a dev build against the dev builds too.
+          [ "$BUILD" = dev ] && pre= || pre=--exclude-pre-releases
+          tags=$(gh release list --exclude-drafts $pre --limit 100 --json tagName --jq '.[].tagName')
           if [ -z "$tags" ]; then
             echo "::notice::No earlier release to upgrade from"; exit 0
           fi
@@ -90,6 +114,8 @@ jobs:
           echo "::error::No earlier release starts"; exit 1
 
       - name: Release text
+        env:
+          BUILD: ${{ inputs.build }}
         run: |
           python3 - <<'EOF'
           import json, os, plistlib, re, subprocess
@@ -98,9 +124,11 @@ jobs:
           runtime = open("desktop/dist/Verticals.app/Contents/Resources/RUNTIME").read().strip()
           json.dump({"version": version, "min_macos": plist["LSMinimumSystemVersion"], "runtime": runtime},
                     open("desktop/dist/release.json", "w"), indent=2)
+          # Since the release before this one; for a release that is the last release, not a dev build after it.
+          since = ["-f", f"previous_tag_name={os.environ['PREVIOUS']}"] if os.environ.get("PREVIOUS") else []
           generated = subprocess.run(["gh", "api", f"repos/{os.environ['GH_REPO']}/releases/generate-notes",
                                       "-f", f"tag_name=v{version}", "-f", f"target_commitish={os.environ['GITHUB_SHA']}",
-                                      "--jq", ".body"], check=True, capture_output=True, text=True).stdout
+                                      *since, "--jq", ".body"], check=True, capture_output=True, text=True).stdout
           # The merged PRs' titles, without their authors, links and type prefixes: a start for the person.
           notes, section = [], ""
           for line in generated.splitlines():
@@ -109,14 +137,23 @@ jobs:
               elif "New Contributors" not in section and (m := re.match(r"\* (.+?)(?: by @\S+)?(?: in https://\S+)?$", line)):
                   title = re.sub(r"^\w+(\([^)]*\))?!?:\s*", "", m.group(1))
                   notes.append(f"- {title[:1].upper()}{title[1:]}")
-          open("desktop/dist/notes.md", "w").write(
+          comment = "" if os.environ["BUILD"] == "dev" else (
               "<!-- Verticals shows a line written above the list beside its Update button: what got better, in a\n"
-              "few words. Without it the update installs at quit without a word. The list is what the card shows. -->\n\n"
-              + "\n".join(notes) + "\n")
+              "few words. Without it the update installs at quit without a word. The list is what the card shows. -->\n\n")
+          open("desktop/dist/notes.md", "w").write(comment + "\n".join(notes) + "\n")
           EOF
 
       - name: Release
+        env:
+          BUILD: ${{ inputs.build }}
         run: |
+          if [ "$BUILD" = dev ]; then
+            gh release create "v$VERSION" desktop/dist/Verticals.zip desktop/dist/Verticals-lite.zip \
+              desktop/dist/release.json desktop/dist/Verticals.dmg \
+              --prerelease --target "$GITHUB_SHA" --title "Verticals $VERSION (dev)" --notes-file desktop/dist/notes.md
+            echo "::notice::Dev build v$VERSION is out for apps with Developer Builds on"
+            exit 0
+          fi
           gh release create "v$VERSION" desktop/dist/Verticals.zip desktop/dist/Verticals-lite.zip \
             desktop/dist/release.json desktop/dist/Verticals.dmg \
             --draft --target "$GITHUB_SHA" --title "Verticals $VERSION" --notes-file desktop/dist/notes.md
