@@ -29,7 +29,7 @@ class MorningSchedule:
             json.dump(value, stream)
         os.replace(temporary, self.path)
 
-    def configure(self, settings, timezone):
+    def configure(self, settings, timezone, on=True):
         from chat import AGENTS, clean_settings
         if not isinstance(settings, dict) or settings.get("provider") not in AGENTS:
             raise ValueError("Choose an installed agent first")
@@ -39,7 +39,7 @@ class MorningSchedule:
             raise ValueError("Choose a valid timezone") from None
         with self.lock:
             saved = self.load()
-            saved.update(settings=clean_settings(settings), timezone=timezone)
+            saved.update(settings=clean_settings(settings), timezone=timezone, on=on is not False)
             saved["settings"].pop("sources", None)
             self.save(saved)
 
@@ -49,7 +49,7 @@ class MorningSchedule:
             if self.chat.stopping.is_set():
                 return None
             saved = self.load()
-            if not saved.get("settings") or not saved.get("timezone"):
+            if not saved.get("settings") or not saved.get("timezone") or not saved.get("on", True):
                 return None
             now = self.now(saved["timezone"])
             self.last_checked = now.isoformat()
@@ -88,8 +88,13 @@ class MorningSchedule:
     def status(self):
         with self.lock:
             saved = self.load()
-            return {"configured": bool(saved.get("settings")), "timezone": saved.get("timezone"),
-                    "last_checked": self.last_checked}
+            # The report's conversation, for the window to show; one from before the app started again has no events left.
+            run = saved.get("run") or {}
+            shown = run.get("sent") and run["session"] in self.chat.sessions
+            return {"configured": bool(saved.get("settings")), "on": saved.get("on", True), "timezone": saved.get("timezone"),
+                    "last_checked": self.last_checked,
+                    "run": {"day": run["day"], "task": run["task"], "session": run["session"],
+                            "provider": run["settings"]["provider"]} if shown else None}
 
     def start(self, every=30):
         def watch():
@@ -104,6 +109,7 @@ class MorningSchedule:
 
 
 def morning_ask(day, task, landed):
+    """The window's words (`morningAsk` in web/src/lib/morning.ts)."""
     months = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
     date = datetime.fromisoformat(day)
     title = f"{date.day} {months[date.month - 1]} {date.year}"
@@ -111,7 +117,12 @@ def morning_ask(day, task, landed):
            f'document reports/morning/{day}.md titled "Morning report — {title}" and link it to its task, '
            f'"Morning report" (id {task}), which is in Day for today already. Then answer in two short lines and link the document.')
     if landed:
-        lines = [f'- {item["title"]} (id {item["goal_id"]}): {json.dumps(item["text"][:400], ensure_ascii=False)}'
+        def cut(text):
+            return text if len(text) <= 400 else text[:400] + "…"
+        lines = [f'- {item["title"]} (id {item["goal_id"]}): {json.dumps(cut(item["text"]), ensure_ascii=False)}'
                  for item in landed[:30]]
-        ask += "\n\nMy comments from the last report are on their tasks already, word for word. Each is cut at 400 characters here, if it is longer:\n" + "\n".join(lines)
+        if len(landed) > 30:
+            lines.append(f"({len(landed) - 30} more, on their tasks.)")
+        ask += ("\n\nMy comments from the last report are on their tasks already, word for word. Each is cut at 400 characters "
+                "here, if it is longer:\n" + "\n".join(lines))
     return ask

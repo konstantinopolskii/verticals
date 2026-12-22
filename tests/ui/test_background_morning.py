@@ -150,6 +150,36 @@ def test_failed_dispatch_is_retained_and_retried_in_the_same_session(background,
     assert sample.api.post(f"/api/morning?date={DAY}").json()["asked"] is False
 
 
+def test_switched_off_the_timer_leaves_the_day_free_and_switched_on_takes_it(background):
+    sample, chat = background
+    configure(sample, on=False)
+    at(chat)
+    assert chat.morning.tick() is None
+    assert sample.gateway.get("/__chat/morning").json()["on"] is False
+    configure(sample, on=True)
+    assert chat.morning.tick()["day"] == DAY
+
+
+def test_the_gateway_names_the_conversation_until_the_app_starts_again(background):
+    sample, chat = background
+    configure(sample)
+    assert sample.gateway.get("/__chat/morning").json()["run"] is None
+    at(chat)
+    run = chat.morning.tick()
+    named = {"day": DAY, "task": run["task"], "session": run["session"], "provider": "claude"}
+    assert sample.gateway.get("/__chat/morning").json()["run"] == named
+    chat.sessions.pop(run["session"])
+    assert sample.gateway.get("/__chat/morning").json()["run"] is None
+
+
+def test_the_timers_ask_cuts_comments_as_the_windows_does(background):
+    module = sys.modules[type(background[1].morning).__module__]
+    landed = [{"title": "Launch plan", "goal_id": "SYN00001", "text": "a" * 401}] * 31
+    ask = module.morning_ask(DAY, "SYN00002", landed)
+    assert ask.count(f'"{"a" * 400}…"') == 30
+    assert ask.endswith("\n(1 more, on their tasks.)")
+
+
 def test_invalid_zone_cannot_replace_a_valid_schedule(background):
     sample, chat = background
     configure(sample)

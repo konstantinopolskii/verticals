@@ -368,7 +368,7 @@ def make_gateway(token, chat):
                 elif action == "report-kind":
                     return self.send_json(report_kind.ask(chat, body.get("words"), body.get("settings")))
                 elif action == "morning":
-                    chat.morning.configure(body.get("settings"), body.get("timezone"))
+                    chat.morning.configure(body.get("settings"), body.get("timezone"), body.get("on"))
                 else:
                     return self.deny(404, "not found")
             except (ChatError, ValueError) as e:

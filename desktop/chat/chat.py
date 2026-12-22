@@ -1656,8 +1656,9 @@ class Chat:
             raise ChatError(f"{AGENTS[settings['provider']]['label']} is not installed.")
         self.log.info("send provider=%s permission=%s morning=%s chars=%d mode=%s queued=%s session=%s",
                       settings["provider"], settings["permission"], "sources" in settings, len(text), mode, s.running, str(id)[:8])
+        # `app`: the morning report's ask is the app's, so the page shows no balloon of yours for it.
         s.emit({"t": "user", "text": text, "provider": settings["provider"], "model": settings.get("model"),
-                "effort": settings.get("effort")})
+                "effort": settings.get("effort"), **({"app": True} if settings.get("sources") == CONNECTED else {})})
         self.record(id, "user", text)
         if self.signin.holds(s.id):
             # Behind a sign-in every message waits, in the order sent, and goes after the one that failed (agent_signin.py).

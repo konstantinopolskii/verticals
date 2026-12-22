@@ -2,11 +2,12 @@
 // moved into the app from the script the gateway used to inject. The server and its event protocol stay as they are, and the
 // conversations stored in localStorage (vt-chat:*) are read as they are, so none is lost. The web build has no gateway:
 // the agent is unavailable there and the field only finds.
-import { computed, reactive } from '../reactivity'
+import { computed, reactive, watch } from '../reactivity'
 import { stepPhrase } from './agentSteps'
 import { answersAvailable, refreshAnswers } from './answerUndo'
 import { commandFilter } from './commandFilter'
 import { goalChangesSince } from './goalChanges'
+import { inTheApp, morningReport } from './morningSwitch'
 
 export interface AgentInfo {
   id: string
@@ -225,12 +226,18 @@ function saveSelection(): void {
   void syncMorningSettings()
 }
 
-/** The desktop timer keeps these settings when WebKit suspends the window. */
+/** What the desktop's background timer asks for the morning report with, while macOS keeps the window suspended. */
 export async function syncMorningSettings(): Promise<void> {
-  if (!agentChat.available || !agentChat.selection) return
-  if ('accessChosen' in agentChat && !agentChat.accessChosen) return
-  await api('morning', { settings: agentChat.selection, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-    .catch(() => undefined)
+  if (!inTheApp() || !agentChat.available || !agentChat.selection) return
+  await api('morning', { settings: agentChat.selection, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    on: morningReport.value }).catch(() => undefined)
+}
+watch(morningReport, () => void syncMorningSettings())
+
+/** The report the background timer asked for, if this run of the app has its conversation. */
+export async function backgroundMorning(): Promise<{ day: string; task: string; session: string; provider: string } | null> {
+  const { run } = await api<{ run?: { day: string; task: string; session: string; provider: string } | null }>('morning')
+  return run ?? null
 }
 
 export async function loadProbe(provider: string, force = false): Promise<void> {
@@ -331,6 +338,15 @@ export function newThread(goal: GoalRef | null = null): void {
 export function newThreadWith(goal: GoalRef, provider: string): void {
   goalSince = null
   openThread(crypto.randomUUID(), goal, provider)
+}
+
+/** A turn the gateway began while this window was away: its conversation goes on here, and its answer lands in the circle
+ *  as the answer to your own would. */
+export function followThread(id: string, goal: GoalRef, provider: string): void {
+  goalSince = null
+  openThread(id, goal, provider)
+  touchThread({ title: goal.title, provider, goal, status: 'working' })
+  awaitingReplies += 1
 }
 
 /** Discuss with agent: the goal's latest conversation, wherever it was started in Verticals, or a new one about it

@@ -16,8 +16,10 @@ from __future__ import annotations
 import json
 import os
 import sys
+from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -57,6 +59,10 @@ def main() -> None:
     # Nor for an ask of the morning turn nobody answers.
     if os.environ.get("VERTICALS_TEST_ASK_LIMIT"):
         sys.modules["chat"].MORNING_PERMISSION_TIMEOUT = float(os.environ["VERTICALS_TEST_ASK_LIMIT"])
+    # The background morning timer, its clock standing at the moment the test names.
+    if at := os.environ.get("VERTICALS_TEST_MORNING_AT"):
+        chat.morning.now = lambda zone: datetime.fromisoformat(at).replace(tzinfo=ZoneInfo(zone))
+        chat.start_background_morning(0.2)
     server = ThreadingHTTPServer(("127.0.0.1", int(ui_port)), launcher.make_gateway(token, chat))
     print("ready", flush=True)
     try:

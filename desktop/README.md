@@ -31,10 +31,11 @@ launcher has its own ports, database, state directory and UI build.
   that is, event kinds, tool names, flags, durations and exit details, never your words, the agent's, tool inputs or
   titles, so a bug report can carry its last lines.
 - `chat/morning_schedule.py` — checks the saved timezone every 30 seconds and starts the day's report after 07:00,
-  even when the window is inactive or suspended by macOS. The window saves its selected agent settings in the private
-  state file `morning.json`; the timer waits while an agent is working and uses the same atomic daily reservation as
-  the window. The report and its conversation are linked to the Morning report task. A failed dispatch is retained
-  for retry. If the initial agent-access choice is present, the timer receives settings only after that choice.
+  even when the window is inactive or suspended by macOS. The app's window saves its selected agent settings and the
+  Morning Report switch in the private state file `morning.json`; a browser with the same board does not. The timer waits
+  while an agent is working and uses the same atomic daily reservation as the window. The report and its conversation are
+  linked to the Morning report task, and a window that finds the day taken shows that conversation in its field: the
+  steps, the asks and the answer (`follow` in `web/src/lib/morning.ts`). A failed dispatch is retained for retry.
   The app must remain running: sleeping Macs catch up after wake, and a closed app catches up when opened.
 - `chat/agent_sessions.py` — the sessions of tasks (docs/design/task-sessions.md). A session is a file its agent writes
   (Claude Code's `projects/<folder>/<id>.jsonl`, Codex's `sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl`, under
@@ -96,10 +97,10 @@ the switch, and scripts through `reducedMotion()` in `web/src/lib/motion.ts`. A 
 
 Verticals → Morning Report is a checkmark under Check for Updates…, on until switched off. Off, this Mac no longer
 asks the agent for the day's report: no conversation starts at 07:00, and the "Morning report" task stays where it is
-(`ensureMorning` in `web/src/lib/morning.ts`). The page is what asks, so the page keeps the choice in its own storage
-(`web/src/lib/morningSwitch.ts`); the item asks the page to switch, and its tick shows what the page last said
-(`MorningReport` in the app's defaults). Switched back on, a day with no report yet gets it at the next look, within
-five minutes. A browser with the board open keeps a choice of its own.
+(`ensureMorning` in `web/src/lib/morning.ts`). The page keeps the choice in its own storage
+(`web/src/lib/morningSwitch.ts`) and hands it to the background timer; the item asks the page to switch, and its tick
+shows what the page last said (`MorningReport` in the app's defaults). Switched back on, a day with no report yet gets
+it within five minutes. A browser with the board open keeps a choice of its own.
 
 ## Menu bar
 
