@@ -13,6 +13,8 @@
 //   · A click or a key: the card leaves as it does from the menu. Once the column is still, the plan on the capsule's line
 //     (or under the pointer, when it is over the box) has it, without the pointer moving: a list is sorted 1, 1, 3, 2...
 //     Until then the capsule waits, and another click or key does nothing.
+//   · The arrows and Tab take the board from the pointer (lib/keyboard.ts): the capsule lets its plan go, so 1, 2 and 3 act
+//     on no plan the keys have left, and comes back when the hand moves on the plan again.
 //   · Pointer only; not while a goal is held or a menu is open, and not on the box's open plan.
 
 import { computed, onBeforeUnmount, ref, watch, type Ref } from '../reactivity'
@@ -20,6 +22,7 @@ import { store, todayIso } from '../store'
 import { editsText } from './boardHistory'
 import { anyMenuOpen, menuGoalId } from './cardLift'
 import { goalLight } from './look'
+import { boardKeyTarget, focusedByHand } from './keyboard'
 import { reducedMotion, timing } from './motion'
 import type { VerticalScale } from './periods'
 import { isoDate, localDate, periodKeyFor } from './schedule'
@@ -60,13 +63,14 @@ function topOfBoard(): number {
 /* 1, 2 and 3 while a plan is pointed at (no hint on screen: the words are the hint). Heard as this module loads, before the
    field's own listener (SearchBar.tsx, once mounted), which would take any printable key as its first letter; a key it
    uses here goes no further. Inside a text field the keys stay the field's. */
-interface Keys { keep(): void; idk(): void; remove(): void }
+interface Keys { keep(): void; idk(): void; remove(): void; release(): void }
 let pointed: Keys | null = null
-const KEYS: Record<string, keyof Keys> = { 1: 'keep', 2: 'idk', 3: 'remove', Digit1: 'keep', Digit2: 'idk', Digit3: 'remove' }
+const KEYS: Record<string, 'keep' | 'idk' | 'remove'> = { 1: 'keep', 2: 'idk', 3: 'remove', Digit1: 'keep', Digit2: 'idk', Digit3: 'remove' }
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (event) => {
     const keys = pointed
     if (!keys || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
+    if ((event.key.startsWith('Arrow') || event.key === 'Tab') && !editsText(event.target)) { keys.release(); return }
     const name = KEYS[event.key] ?? (event.shiftKey ? undefined : KEYS[event.code])
     if (!name || editsText(event.target)) return
     event.preventDefault()
@@ -315,14 +319,20 @@ export function useCarriedPills(o: {
   // A goal held, a menu or the plan opened: the pills let their plan go, and come back when the pointer next points.
   watch(blocked, (now) => { if (now) retarget(null) })
   // The keys are this box's while it shows its capsule (and while a click is carried out, so a key then does nothing).
-  const keys: Keys = { keep, idk, remove }
+  const keys: Keys = { keep, idk, remove, release: away }
   watch(shown, (now) => {
     if (now) pointed = keys
     else if (pointed === keys) pointed = null
   }, { flush: 'sync' })
 
   const onScroll = (): void => { if (target.value) follow() }
+  /** The hand took the board back from the keys on a plan of the box: no pointerover comes, the pointer was there already. */
+  function onFocus(event: FocusEvent): void {
+    const id = focusedByHand() ? boardKeyTarget(event.target)?.closest<HTMLElement>('.goal-card')?.dataset.goalId : undefined
+    if (id && o.box.value && cardOf(o.box.value, id)) retarget(id)
+  }
   if (typeof window !== 'undefined') {
+    window.addEventListener('focusin', onFocus)
     window.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('resize', onScroll, { passive: true })
   }
@@ -334,6 +344,7 @@ export function useCarriedPills(o: {
     if (pointed === keys) pointed = null
     window.removeEventListener('scroll', onScroll, { capture: true })
     window.removeEventListener('resize', onScroll)
+    window.removeEventListener('focusin', onFocus)
   })
 
   return {

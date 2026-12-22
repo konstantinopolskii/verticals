@@ -332,6 +332,37 @@ def test_one_two_three_while_pointing_and_never_while_typing(ui_f2: UiSession) -
     assert "1" in page.locator(FIELD).input_value()
 
 
+def test_an_arrow_takes_the_three_keys_off_the_plan_until_the_hand_moves(ui_f2: UiSession) -> None:
+    with psycopg.connect(ui_f2.backend.dsn, autocommit=True) as conn:
+        first, second, _ = _plans(conn, 3)
+        page = _open(ui_f2)
+        vertical = _column_of(page, first)
+        box, pills = _box(page, vertical), _pills(page, vertical)
+        _row(box, first).focus()
+        _point(page, box, first)
+        expect(pills).to_have_attribute("data-for", first)
+        page.keyboard.press("ArrowDown")
+        expect(_row(box, second)).to_be_focused()
+        expect(_shown(page)).to_have_count(0)
+        page.keyboard.press("3")
+        page.wait_for_timeout(400)
+        assert family(conn, first) and family(conn, second), "the key reaches no plan"
+
+        page.goto(page.url)
+        page.wait_for_selector(f'[data-goal-id="{first}"]')
+        _row(box, first).focus()
+        _point(page, box, first)
+        page.keyboard.press("ArrowDown")
+        expect(_shown(page)).to_have_count(0)
+        r = _row(box, first).bounding_box()
+        assert r
+        page.mouse.move(r["x"] + r["width"] - 33, r["y"] + r["height"] / 2)
+        expect(pills).to_have_attribute("data-for", first)
+        page.keyboard.press("3")
+        wait_for(page, lambda: family(conn, first), [], "3 deletes the plan the hand is on")
+        expect(pills).to_have_attribute("data-for", second)
+
+
 def test_none_while_the_plans_menu_is_open_or_on_an_open_plan(ui_f2: UiSession) -> None:
     with psycopg.connect(ui_f2.backend.dsn, autocommit=True) as conn:
         plan, other = _plans(conn, 2, parent=_value(conn))
