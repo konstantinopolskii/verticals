@@ -16,6 +16,9 @@ function stored(): boolean {
 
 export const morningReport = ref(stored())
 
+/** The app's own window, not a browser with the same board: only its choices reach the background timer. */
+export const inTheApp = (): boolean => typeof window !== 'undefined' && Boolean((window as Host).webkit?.messageHandlers?.morningReport)
+
 function tellTheApp(): void {
   try { (window as Host).webkit?.messageHandlers?.morningReport?.postMessage(morningReport.value) } catch { /* a browser */ }
 }

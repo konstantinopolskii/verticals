@@ -28,7 +28,9 @@ from verticals.core import docs as core_docs
 RED = "rgb(201, 58, 91)"
 COMMENT = "Ask the lawyer first | and not before Friday"
 #: Verticals → Morning Report switched off on this device (web/src/lib/morningSwitch.ts keeps the choice in the page's storage).
-SWITCHED_OFF = "localStorage.setItem('verticals:morning-report', '0')"
+SWITCHED_OFF = "localStorage.setItem('verticals:morning-report', '0');"
+#: The app's own window, as the page knows it: the app listens for the switch.
+IN_THE_APP = "window.webkit = { messageHandlers: { morningReport: { postMessage() {} } } };"
 
 
 @pytest.fixture
@@ -38,10 +40,12 @@ def ui_morning(
     """F2 with two sample sources and yesterday's report, served by the desktop gateway over the fake agent, the pinned day's
     morning report NOT taken: the app (its clock says 09:00) asks for it by itself as it opens. `request.param` shapes the day:
     `scenario` (the fake agent's, `fake_morning.py`), `mail_approved`, `comment` (left in yesterday's report on a task),
-    `switched_off` (Verticals → Morning Report off on this device before the app first opens)."""
+    `switched_off` (Verticals → Morning Report off on this device before the app first opens), `in_the_app` (the page is the
+    app's window), `background` (the desktop timer asked for the report before the page opened)."""
     plan = getattr(request, "param", {})
     with _backend(f2_dsn, F2_OWNER, tmp_path) as backend:
-        with _agent_gateway(backend, tmp_path, env={"VERTICALS_TEST_CHECK_LIMIT": "30"}) as base_url:
+        env = {"VERTICALS_TEST_CHECK_LIMIT": "30", **({"VERTICALS_TEST_MORNING_AT": f"{PINNED_DAY}T07:00:00"} if plan.get("background") else {})}
+        with _agent_gateway(backend, tmp_path, env=env) as base_url:
             with psycopg.connect(backend.dsn, autocommit=True) as conn:
                 source_doc(conn, F2_OWNER, "Team chat", reads=CHAT_READS)
                 source_doc(conn, F2_OWNER, "Mail", approved=plan.get("mail_approved", True))
@@ -54,9 +58,17 @@ def ui_morning(
                 ])))
             scenario = tmp_path / "desktop-state" / "chat-workspace" / "scenario.json"
             scenario.write_text(json.dumps({"morning": True, "raw": RAW, **plan.get("scenario", {})}))
+            if plan.get("background"):
+                settings = {"provider": "claude", "permission": "board", "effort": "high", "model": "", "fast": False}
+                httpx.post(f"{base_url}/__chat/morning", json={"settings": settings, "timezone": "Europe/Berlin"}).raise_for_status()
+                deadline = time.monotonic() + 15
+                while not httpx.get(f"{base_url}/__chat/morning").json()["run"]:
+                    assert time.monotonic() < deadline, "the timer never asked for the report"
+                    time.sleep(0.1)
+            script = (SWITCHED_OFF if plan.get("switched_off") else "") + (IN_THE_APP if plan.get("in_the_app") else "")
             yield from _make_ui_session(
                 browser=browser, backend=backend, static_base_url=base_url, request=request, reduced_motion=ui_reduced_motion,
-                init_script=SWITCHED_OFF if plan.get("switched_off") else None,
+                init_script=script or None,
             )
 
 
@@ -75,6 +87,42 @@ def _stored_events(session: UiSession) -> list[dict]:
     return session.page.evaluate(
         "() => Object.entries(localStorage).filter(([key]) => key.startsWith('vt-chat:events:'))"
         ".flatMap(([, value]) => JSON.parse(value))")
+
+
+@pytest.mark.parametrize("ui_morning", [{"in_the_app": True}], indirect=True)
+def test_the_window_saves_its_agent_settings_for_the_background_timer(ui_morning: UiSession, tmp_path: Path) -> None:
+    page = ui_morning.page
+    expect(page.locator('[data-role="circle-answer"]')).to_contain_text("Morning report", timeout=30000)
+    page.locator('.circle-field__shape').click()
+    page.locator('.agent-tag').click()
+    with page.expect_response(lambda r: r.url.endswith('/__chat/morning') and r.request.method == 'POST', timeout=5000):
+        page.get_by_role('button', name='Bypass permissions', exact=True).click()
+    page.screenshot(path=str(tmp_path / "background-settings.png"))
+    with page.expect_response(lambda r: r.url.endswith('/__chat/morning') and r.request.method == 'POST', timeout=5000):
+        page.reload()
+    saved = json.loads((ui_morning.backend._tmp_path / "desktop-state/morning.json").read_text())
+    assert saved["settings"]["provider"] == "claude"
+    assert saved["settings"]["permission"] == "bypassPermissions"
+    assert saved["timezone"] == page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone")
+    assert saved["on"] is True
+    with page.expect_response(lambda r: r.url.endswith('/__chat/morning') and r.request.method == 'POST', timeout=5000):
+        page.evaluate("window.verticalsToggleMorningReport()")
+    assert json.loads((ui_morning.backend._tmp_path / "desktop-state/morning.json").read_text())["on"] is False
+    report = _report(ui_morning)
+    page.goto(f"{ui_morning.base_url}/#doc/{report['id']}")
+    expect(page.locator('.doc-detail__body')).to_contain_text("all 10 passed")
+    page.screenshot(path=str(tmp_path / "background-report.png"))
+
+
+@pytest.mark.parametrize("ui_morning", [{"background": True, "scenario": {"checker_delay": 4}}], indirect=True)
+def test_a_report_the_background_timer_asked_for_shows_in_the_field_as_the_windows_own(ui_morning: UiSession) -> None:
+    page = ui_morning.page
+    expect(page.locator('[data-role="agent-step"]')).to_have_text("Checking the report", timeout=30000)
+    expect(page.locator('[data-role="circle-answer"]')).to_contain_text("Morning report", timeout=30000)
+    asked = [e for e in _stored_events(ui_morning) if e["t"] == "user"]
+    assert len(asked) == 1 and asked[0]["app"] is True, "one report, and its ask is no balloon of yours"
+    threads = page.evaluate("() => JSON.parse(localStorage.getItem('vt-chat:threads'))")
+    assert threads[0]["title"] == "Morning report" and threads[0]["goal"]["title"] == "Morning report"
 
 
 @pytest.mark.parametrize("ui_morning", [{"scenario": {"checker_delay": 4}}], indirect=True)
