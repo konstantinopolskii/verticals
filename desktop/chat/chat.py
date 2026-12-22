@@ -562,9 +562,9 @@ class ClaudeAgent:
             args += ["--model", settings["model"]]
         if effort and effort != "default":
             args += ["--effort", "xhigh" if effort == "ultracode" else effort]
-        if rebuild_prompt:
-            # A session that began outside Verticals recorded its own system prompt on its first request, and a resume keeps
-            # that one unless told to build it again (code.claude.com/docs/en/cli-reference, "--system-prompt-snapshot").
+        if resume_id:
+            # A resume keeps the system prompt recorded on the first request, and "off" replaces no record, so every resume
+            # says it (code.claude.com/docs/en/cli-reference, "--system-prompt-snapshot").
             args += ["--system-prompt-snapshot", "off"]
         env = child_env()
         env.setdefault("MAX_MCP_OUTPUT_TOKENS", MCP_OUTPUT_TOKENS)
@@ -766,9 +766,9 @@ class CodexAgent:
     provider = "codex"
 
     def __init__(self, chat, s, settings, resume_id, cwd=None, rebuild_prompt=False):
+        # `rebuild_prompt`: what the thread was told has changed since it last ran.
         self.chat, self.s, self.settings = chat, s, settings
-        self.memory = settings.get("memory", "")  # given once, with the thread's instructions: new memory starts the agent again
-        self.cwd = cwd or agent_workdir(chat, settings.get("sources") == CONNECTED)  # `rebuild_prompt` is Claude's: Codex is given its instructions at every thread/resume
+        self.cwd = cwd or agent_workdir(chat, settings.get("sources") == CONNECTED)
         self.thread_id, self.turn_id = None, None
         self.approvals = {}      # request id -> [(label, response)]
         self.pending_mcp = {}
@@ -802,11 +802,19 @@ class CodexAgent:
             result = self.proc.request("thread/start", params)
         self.thread_id = result["thread"]["id"]
         self.session_id = self.thread_id
+        if rebuild_prompt and self.thread_id == resume_id:
+            # A resumed thread still holds the instructions it was given first; the current ones go after them.
+            try:
+                self.proc.request("thread/inject_items", {"threadId": self.thread_id, "items": [
+                    {"type": "message", "role": "developer", "content": [
+                        {"type": "input_text", "text": params["developerInstructions"]}]}]})
+            except ChatError as e:
+                self.proc.close()
+                raise ChatError("Could not refresh this conversation's instructions. Update Codex and try again.") from e
         s.emit({"t": "ready", "provider": "codex", "model": result.get("model") or settings.get("model")})
 
     def signature(self):
-        # Codex takes model, effort, speed and permissions per turn: only the agent itself and its memory matter.
-        return {"memory": self.memory}
+        return self.signature_of(self.settings)
 
     def send(self, text):
         settings = self.settings = self.s.settings
@@ -1686,7 +1694,8 @@ class Chat:
         s.settings = settings
         stored = self.load().get(s.id, {})
         provider = settings["provider"]
-        memory_hash = hashlib.sha256(settings["memory"].encode()).hexdigest()[:16]
+        # What the agent is told changes with its memory and with the morning report's own rules.
+        told_hash = hashlib.sha256(json.dumps([settings["memory"], settings.get("sources")]).encode()).hexdigest()[:16]
         handoff, fresh = "", False
         try:
             agent = s.agent
@@ -1717,11 +1726,11 @@ class Chat:
                     folder = Path(stored["cwd"]) if resume and stored.get("cwd") and Path(stored["cwd"]).is_dir() else self.workdir
                     if folder == self.workspace:
                         folder = self.workdir
-                # A resumed Claude session keeps the prompt it recorded first: new memory has it rendered again.
-                rebuild = bool(resume and (stored.get("external") or stored.get("memoryHash", NO_MEMORY) != memory_hash))
+                # A resumed session keeps the instructions it was given first: changed ones are given again.
+                rebuild = bool(resume and (stored.get("external") or stored.get("memoryHash", NO_MEMORY) != told_hash))
                 agent = AGENT_CLASSES[provider](self, s, settings, resume, cwd=folder, rebuild_prompt=rebuild)
                 s.agent, fresh = agent, resume is None
-                self.update(s.id, provider=provider, sessionId=agent.session_id, cwd=str(folder), memoryHash=memory_hash)
+                self.update(s.id, provider=provider, sessionId=agent.session_id, cwd=str(folder), memoryHash=told_hash)
                 self.missing.pop((provider, agent.session_id), None)
             if stored.get("outside"):
                 self.update(s.id, outside=None)  # Verticals drives it again: it is no longer "continued outside"
@@ -1807,7 +1816,8 @@ class Chat:
 
 
 ClaudeAgent.signature_of = staticmethod(lambda settings: settings)
-CodexAgent.signature_of = staticmethod(lambda settings: {"memory": settings.get("memory", "")})
+# Codex takes model, effort, speed and sandbox per turn; its instructions, memory and tools belong to the thread.
+CodexAgent.signature_of = staticmethod(lambda settings: {"memory": settings.get("memory", ""), "sources": settings.get("sources")})
 
 
 def clean_settings(raw):
