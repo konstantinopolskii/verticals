@@ -96,10 +96,8 @@ def test_evidence_tool_payload_reference_has_a_documented_section() -> None:
 
 
 def test_the_skills_say_where_a_steps_date_puts_it() -> None:
-    """A step's date decides where it shows (docs/design/checklist-steps.md). The owner, 21 Oct 2026: "it should be written
-    in the agent's mc that vertical uses, so NOBODY will do same mistake again." The words the `create` and `schedule` tools
-    carry stand in every skill that writes goals: the operator's (and its MCP reference, which the app's chat reads), the
-    planning one and the morning report's."""
+    """The words the `create` and `schedule` tools carry (docs/design/checklist-steps.md) stand in every skill that writes
+    goals: the operator's and its MCP reference, the planning one and the morning report's."""
     from verticals.mcp.tool_schemas import STEP_DATES
 
     for path in (

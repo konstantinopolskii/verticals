@@ -56,9 +56,6 @@ export const GoalCardTools = tracked(function GoalCardTools(raw: Props & Record<
       closeMenu()
     }
     const repeatVertical = computed(() => (props.vertical && props.vertical !== 'life' ? props.vertical : null))
-    /* Every goal has the same menu. A step under a parent of its own column had no Reschedule or Move here (D179), as a
-       step taken off the board then showed nowhere; a step's date now decides where it shows, and one with no date lives
-       inside its parent (docs/design/checklist-steps.md), so it is rescheduled, moved and taken to the Inbox like any goal. */
     function onOpen() {
       open.value = true
       props.onOpenChange?.(true)

@@ -269,8 +269,7 @@ function parentVertical(id: string): VerticalScale | undefined {
   return placementParentVertical(state.board, id)
 }
 
-/** The parent a goal is drawn under in its own column, or null. The drag reads it to tell a step that outgrows its
- *  parent (D242) and the colour a drop gives it; it blocks nothing any more (D241, docs/design/checklist-steps.md). */
+/** The parent a goal is drawn under in its own column, or null. */
 function sameVerticalParentId(id: string): string | null {
   const goal = findGoalById(id)
   if (!goal?.parent_id || !goal.vertical) return null
@@ -330,7 +329,7 @@ const completionVersions = new Map<string, number>()
 
 /** Optimistic one-PATCH completion with stale-response protection and rollback. */
 async function completeGoal(id: string, done: boolean): Promise<void> {
-  const goal = findGoalById(id) ?? detailStep(id) // an undated step of an undated step is known from its parent's detail
+  const goal = findGoalById(id) ?? detailStep(id)
   if (!goal) return
   const version = (completionVersions.get(id) ?? 0) + 1
   completionVersions.set(id, version)
@@ -463,9 +462,6 @@ async function scheduleGoalQuick(id: string, scale: VerticalScale, periodKey: st
 }
 
 async function moveGoalToInbox(id: string): Promise<void> {
-  // Cleared, a parentless goal goes to the Inbox, and a step stays inside its parent, listed when it opens and in the
-  // Inbox (docs/design/checklist-steps.md). D179 kept a step under a parent of its own vertical out of here, as it then
-  // showed nowhere; it shows inside its parent now.
   const placement = schedulePlacement(
     state.board,
     id,
@@ -549,10 +545,12 @@ async function reparent(id: string, parentId: string | null, optimisticDrag = fa
 async function combineInto(id: string, targetId: string): Promise<void> {
   const parent = findGoalById(targetId) ?? spanGoal(targetId)
   const child = findGoalById(id) ?? spanGoal(id)
-  // Let go on a smaller vertical's goal, the held goal takes that goal's period first, then becomes its step (S5.P6.002).
-  if (parent?.vertical && child?.vertical && verticalRank(child.vertical as VerticalScale) > verticalRank(parent.vertical as VerticalScale)) {
+  // Let go on a smaller vertical's goal, the held goal takes that goal's period first, then becomes its step (S5.P6.002); on
+  // a step with no date it gives up its own first.
+  if (parent && child?.vertical
+    && (!parent.vertical || verticalRank(child.vertical as VerticalScale) > verticalRank(parent.vertical as VerticalScale))) {
     try {
-      await scheduleGoal(id, parent.vertical as VerticalScale, parent.anchor_date)
+      await scheduleGoal(id, parent.vertical as VerticalScale | null, parent.vertical && parent.anchor_date)
     } catch (err) {
       toast(messageForError(err))
       return
@@ -562,7 +560,7 @@ async function combineInto(id: string, targetId: string): Promise<void> {
   }
   await reparent(id, targetId, true)
   if (!parent || !child) return
-  if (child.vertical === parent.vertical && child.anchor_date === parent.anchor_date) return
+  if (child.vertical === parent.vertical && (!child.vertical || child.anchor_date === parent.anchor_date)) return
   const placement = schedulePlacement(
     state.board,
     id,

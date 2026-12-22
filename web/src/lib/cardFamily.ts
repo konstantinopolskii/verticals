@@ -8,8 +8,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from '../reactivity'
 import { store } from '../store'
 import type { GoalCardData } from '../types'
 import { toStepCard } from './boardProjection'
+import { settlingDone } from './completionMotion'
 import { DEEPEST } from './familyView'
 import { familyMoving } from './familyMotion'
+import { hideDone } from './hideDone'
 import { curve, reducedMotion } from './motion'
 import { finishLightMove } from './lightMotion'
 import { undatedSteps } from './stepDates'
@@ -77,16 +79,18 @@ export function useCardFamily(props: {
   ))
   /** A step of the deepest card: two levels in is the deepest, so it doesn't open (KK, 28 Sep 2026). */
   const isDeepestStep = computed(() => familyDepth.value >= DEEPEST)
-  /** Open here: the open goal, or a level on its way down, in this column. A goal opened straight to one of its steps
-   *  (a link, a search) has this card as the level above it, wide column or not. */
+  /** Open here: the open goal, or a level on its way down, in this column. */
   const isOpenHere = computed(() => isInlineDetailHost.value
     || (store.state.openGoalVertical === props.columnVertical && store.state.openPath.includes(props.id)))
-  /** A step's date decides where it shows: one with no date is not on the board, and its parent lists it once it is
-   *  open, after the dated ones (docs/design/checklist-steps.md, `lib/stepDates.ts`). */
+  /** Once open, the goal lists its steps with no date after the dated ones (docs/design/checklist-steps.md). */
   const steps = computed<GoalCardData[]>(() => {
     if (!isOpenHere.value) return props.children
     const undated = undatedSteps(store.state.board, props, props.columnVertical)
-    return undated.length ? [...props.children, ...undated.map((goal) => toStepCard(goal, store.state.board))] : props.children
+      .filter((goal) => goal.done_at === null || !hideDone.value || settlingDone.has(goal.id))
+    if (!undated.length) return props.children
+    // A step that has just lost its date is still among `children` until the column draws again.
+    const ids = new Set(undated.map((goal) => goal.id))
+    return [...props.children.filter((kid) => !ids.has(kid.id)), ...undated.map((goal) => toStepCard(goal, store.state.board))]
   })
   /** The steps a line on top or the open card lists are the ones in this column, as the column lists them (KK, 29 Sep
    *  2026: "We show inside only those who are on the same vertical column"), and its steps with no date; the others light

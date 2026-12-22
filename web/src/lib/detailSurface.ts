@@ -11,7 +11,9 @@
 // nav's own `closeGoal + setView` pair cannot disagree about what the address bar should say.
 
 import { createGoal, getGoal, patchGoal, type BoardResponse, type GoalDetail } from './api'
+import { watch } from '../reactivity'
 import { ancestorIds, boardGoalHost, findGoal, isPending } from './boardIndex'
+import { writesSoFar } from './liveBoard'
 import { noteOccurrence } from './repeatSteps'
 import { noteDetail } from './stepDates'
 import { asOneHistoryStep } from './urlState'
@@ -59,11 +61,18 @@ export function createDetailSurface(
   const detailCache = new Map<string, GoalDetail>()
 
   async function fetchGoalDetail(id: string, prefetch = false): Promise<GoalDetail> {
+    const seen = writesSoFar()
     const detail = await getGoal(id, prefetch)
     detailCache.set(id, detail)
-    noteDetail(detail) // its undated steps, for when it opens (lib/stepDates.ts)
+    if (writesSoFar() === seen) noteDetail(detail) // a write overtook the read: the next board reads the steps again
     return detail
   }
+
+  // The board has no steps for a goal it doesn't draw, so each new board reads those of the open path again.
+  watch(() => state.board, (board) => {
+    if (!board) return
+    for (const id of state.openPath) if (!board.children[id]) void fetchGoalDetail(id, true).catch(() => undefined)
+  })
 
   let detailPrefetchGeneration = 0
 
@@ -178,9 +187,7 @@ export function createDetailSurface(
     }
   }
 
-  /** The new step has no date: a step's date decides where it shows, and one added inside an open goal stays inside it,
-   *  listed there and in the Inbox, off the board (docs/design/checklist-steps.md). It used to take its parent's date, as
-   *  an undated step then showed nowhere (found 27 Sep 2026); its parent lists it now. A date is the menu's Reschedule. */
+  /** The new step has no date, so it stays inside the open goal and off the board (docs/design/checklist-steps.md). */
   async function addDetailChild(title: string): Promise<string | null> {
     const openId = state.openGoalId
     const trimmed = title.trim()

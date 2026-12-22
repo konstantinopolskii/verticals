@@ -30,6 +30,7 @@ export interface LiveBoardState {
 /* Writes sent or answered so far: a reload that one of them overtook would put back a state the board has left. */
 let writes = 0
 onApiWrite(() => { writes += 1 })
+export const writesSoFar = (): number => writes
 
 export function createLiveBoard(state: LiveBoardState, todayIso: () => string) {
   async function quietReload(): Promise<void> {

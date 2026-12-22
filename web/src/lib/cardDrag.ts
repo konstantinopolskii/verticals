@@ -43,15 +43,16 @@ export function useCardDrag(card: Card, root: () => HTMLElement | null, kids: Co
      `hitTest` falls through to what is under the pointer. */
   const isNestedDragHole = computed(() => (card.depth > 0 || card.ghost) && isDragSource.value)
 
-  /* The slot among this card's own subgoals (`slot.parentId === card.id`). No slot where the source already sits (its
+  /* The slot among this card's own dated subgoals (`slot.parentId === card.id`). No slot where the source already sits (its
      next sibling, or the end when it is last), the same no-op `reorderWrite` detects: a nested source never collapses,
      so a slot there would add a row. */
   const slotHere = computed(() => {
     const slot = store.state.drag.slot
     if (card.ghost || !slot || slot.parentId !== card.id) return false
-    const ownIndex = kids.value.findIndex((child) => child.id === store.state.drag.id)
+    const dated = kids.value.filter((child) => child.vertical !== null)
+    const ownIndex = dated.findIndex((child) => child.id === store.state.drag.id)
     if (ownIndex === -1) return true
-    return slot.insertBeforeId !== (kids.value[ownIndex + 1]?.id ?? null)
+    return slot.insertBeforeId !== (dated[ownIndex + 1]?.id ?? null)
   })
   /* The slot sits in the column the drag started in: sized off the vacated box (`slotHeight`), not a destination row. */
   const sourceSlot = computed(() => {

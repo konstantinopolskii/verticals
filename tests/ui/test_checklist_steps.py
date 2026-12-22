@@ -4,12 +4,11 @@ The sample board (F1) with two steps added under its Week task: one with a date,
 date. The dated step stands on the board under the task. The undated step is not on the board; the task, opened, lists it
 after the dated one, and there it completes and opens as a step does. A step added inside the open task has no date and
 stays inside it. The dated step's menu takes its date away like any goal's ("To Inbox"): it leaves the board, shows inside
-the opened task and in the Inbox, and ⌘Z puts it back. No Hide / Show subtasks toggle is left. Each test runs in light and
-in dark."""
+the opened task and in the Inbox, and ⌘Z puts it back. An undated step let go over its own task stays as it is; dropped in a
+column, it takes its date. Each test runs in light and in dark."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -20,12 +19,12 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from tests.ui.conftest import F1_OWNER, UiSession, _backend, _make_ui_session, _static_server
-from tests.ui.undo_helpers import keys, wait_for
+from tests.ui.undo_helpers import GRIP, keys, wait_for, writes
 from verticals.core import goals
 
 DAY = date(2026, 8, 8)  # the pinned clock's day, in the sample board's own week
 TASK = "SAMPLE04"  # "Sample week goal", the Week task
-TOGGLE = re.compile(r"^(Hide|Show) \d+ subtasks?$")
+MENU = '[data-role="goal-context-menu"]'
 
 
 @pytest.fixture(params=["light", "dark"])
@@ -77,9 +76,28 @@ def _row(dsn: str, sql: str, *args: object) -> tuple | None:
         return conn.execute(sql, args).fetchone()
 
 
-def _no_toggle(page: Page) -> None:
-    expect(page.locator('[data-role="subtasks-toggle"]')).to_have_count(0)
-    expect(page.get_by_role("button", name=TOGGLE)).to_have_count(0)
+def _menu(page: Page, goal_id: str, item: str) -> None:
+    _card(page, goal_id).locator(":scope > .goal-card__row").click(button="right")
+    page.locator(f"{MENU} {item}").click()
+
+
+def _center(page: Page, selector: str) -> tuple[float, float]:
+    box = page.locator(selector).bounding_box()
+    assert box is not None, selector
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def _carry(page: Page, goal_id: str, x: float, y: float) -> None:
+    """Pick the goal up, take it to (x, y) and let it go there."""
+    box = _card(page, goal_id).locator(":scope > .goal-card__row").bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + GRIP["x"], box["y"] + GRIP["y"])
+    page.mouse.down()
+    page.mouse.move(box["x"] + GRIP["x"], box["y"] + GRIP["y"] + 12, steps=4)
+    page.mouse.move(x, y, steps=6)
+    page.wait_for_timeout(300)
+    page.mouse.up()
+    page.wait_for_timeout(700)
 
 
 def test_a_dated_step_is_on_the_board_and_an_undated_one_is_not(sample) -> None:
@@ -87,7 +105,6 @@ def test_a_dated_step_is_on_the_board_and_an_undated_one_is_not(sample) -> None:
     page = session.page
     expect(_under(page, TASK, steps["dated"])).to_be_visible()
     expect(_card(page, steps["undated"])).to_have_count(0)
-    _no_toggle(page)
 
 
 def test_the_opened_task_lists_its_undated_step_after_the_dated_one_and_it_completes_there(sample) -> None:
@@ -96,7 +113,6 @@ def test_the_opened_task_lists_its_undated_step_after_the_dated_one_and_it_compl
     _open(page, TASK)
     expect(_under(page, TASK, steps["undated"])).to_be_visible()
     assert _steps(page, TASK) == [steps["dated"], steps["undated"]]
-    _no_toggle(page)
 
     _under(page, TASK, steps["undated"]).locator(':scope > .goal-card__row [data-cap="complete"]').click()
     expect(_under(page, TASK, steps["undated"]).locator(':scope > .goal-card__row [data-cap="complete"]')).to_have_attribute(
@@ -113,17 +129,51 @@ def test_the_opened_task_lists_its_undated_step_after_the_dated_one_and_it_compl
 
 
 def test_an_undated_step_opens_inside_its_task(sample) -> None:
-    """One level in from the open task, and a link straight to the step: the task is the line above it."""
+    """One level in from the open task: the task is the line above it, and the step lists its own steps."""
     session, steps = sample
     page = session.page
+    with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
+        inner = goals.create(conn, owner=F1_OWNER, title="Sample inner step", parent_id=steps["undated"]).goal.id
     _open(page, TASK)
     _open(page, steps["undated"])
     expect(page.locator(f'.goal-card.goal-card--path-line[data-goal-id="{TASK}"]')).to_be_visible()
     expect(_under(page, TASK, steps["undated"])).to_be_visible()
+    expect(_under(page, steps["undated"], inner)).to_be_visible()
 
-    page.goto(f"{session.base_url}/#goal/{steps['undated']}")
-    page.wait_for_selector(f'.goal-card.goal-card--detail-open[data-goal-id="{steps["undated"]}"]')
-    expect(_under(page, TASK, steps["undated"])).to_be_visible()
+    _menu(page, inner, '[data-action="delete"]')
+    expect(_card(page, inner)).to_have_count(0)
+    undo, _ = keys(page)
+    page.keyboard.press(undo)
+    expect(_under(page, steps["undated"], inner)).to_be_visible()
+
+
+def test_an_undated_step_let_go_over_its_own_task_stays_as_it_is(sample) -> None:
+    session, steps = sample
+    page = session.page
+    place = lambda: _row(session.backend.dsn, "SELECT vertical::text, parent_id FROM goals WHERE id = %s", steps["undated"])  # noqa: E731
+    _open(page, TASK)
+    page.wait_for_timeout(500)
+    listed = _steps(page, TASK)
+    since = len(session.request_log)
+    row = '.goal-card[data-goal-id="{}"] > .goal-card__row'.format
+    for over in (row(steps["undated"]), row(steps["dated"]), row(TASK), '[data-role="subgoal-add"]'):
+        _carry(page, steps["undated"], *_center(page, over))
+        assert writes(session, since) == [], over
+        assert _steps(page, TASK) == listed, over
+    assert place() == (None, TASK)
+
+    _carry(page, steps["undated"], *_center(page, '[data-keyboard-column][data-vertical="day"] [data-role="column-add"]'))
+    wait_for(page, place, ("day", TASK), "dropped in a column, it takes its date")
+
+
+def test_a_dated_step_dropped_into_an_undated_one_gives_up_its_date(sample) -> None:
+    session, steps = sample
+    page = session.page
+    _open(page, TASK)
+    page.wait_for_timeout(500)
+    _carry(page, steps["dated"], *_center(page, f'.goal-card[data-goal-id="{steps["undated"]}"] > .goal-card__row'))
+    wait_for(page, lambda: _row(session.backend.dsn, "SELECT vertical::text, parent_id FROM goals WHERE id = %s", steps["dated"]),
+             (None, steps["undated"]), "it is a step of the undated one")
 
 
 def test_a_step_added_inside_the_open_task_has_no_date_and_stays_inside(sample) -> None:
@@ -153,15 +203,14 @@ def test_a_step_added_inside_the_open_task_has_no_date_and_stays_inside(sample) 
 
 
 def test_a_dated_steps_menu_takes_its_date_away_and_cmd_z_puts_it_back(sample) -> None:
-    """D179 kept Reschedule and To Inbox out of the menu of a step under a parent of its own column, as such a step then
-    showed nowhere. It shows inside its parent now, so its menu is any goal's."""
+    """The menu of a step under a parent of its own column is any goal's, with the task closed or open."""
     session, steps = sample
     page = session.page
     dsn = session.backend.dsn
     place = lambda: _row(dsn, "SELECT vertical::text, anchor_date::text, parent_id FROM goals WHERE id = %s", steps["dated"])  # noqa: E731
 
     _under(page, TASK, steps["dated"]).locator(":scope > .goal-card__row").click(button="right")
-    menu = page.locator('[data-role="goal-context-menu"]')
+    menu = page.locator(MENU)
     for item in ("tomorrow", "next-week", "date", "under", "inbox"):
         expect(menu.locator(f'[data-move="{item}"]')).to_have_count(1)
     menu.locator('[data-action="inbox"]').click()
@@ -180,3 +229,9 @@ def test_a_dated_steps_menu_takes_its_date_away_and_cmd_z_puts_it_back(sample) -
     page.keyboard.press(undo)
     wait_for(page, place, ("week", DAY.isoformat(), TASK), "⌘Z puts the date back")
     expect(_under(page, TASK, steps["dated"])).to_be_visible()
+
+    _open(page, TASK)
+    _menu(page, steps["dated"], '[data-action="inbox"]')
+    wait_for(page, lambda: place()[0], None, "the date is taken away in the open task")
+    page.wait_for_timeout(300)
+    assert sorted(_steps(page, TASK)) == sorted(steps.values())  # each once

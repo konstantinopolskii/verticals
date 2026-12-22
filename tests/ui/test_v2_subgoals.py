@@ -135,8 +135,6 @@ def test_same_vertical_subgoal_has_the_menu_of_any_goal(ui_f2: UiSession) -> Non
     ).click(force=True)
     menu = session.page.locator('#dropdownPortal [data-role="goal-actions-menu"]')
     expect(menu).to_be_visible()
-    # D179 gave a same-vertical nested child no schedule, reparent or Inbox here, as a step taken off the board then showed
-    # nowhere. A step with no date shows inside its parent now (docs/design/checklist-steps.md), so the menu is any goal's.
     assert [t.strip() for t in menu.locator('[data-menu-section="reschedule"] [role="menuitem"]').all_inner_texts()] == [
         "Tomorrow", "Next week", "Date", "Repeat"]
     assert [t.strip() for t in menu.locator('[data-menu-section="move"] [role="menuitem"]').all_inner_texts()] == [

@@ -1,6 +1,5 @@
 """A step's date decides where it shows (docs/design/checklist-steps.md): the tools an agent writes with say so, and do what
-they say. The owner, 21 Oct 2026: "It should be clear from the MCP ... so NOBODY will do same mistake again." Real
-`tools/list` and `tools/call` over stdio against F2, no mocks."""
+they say. Real `tools/list` and `tools/call` over stdio against F2, no mocks."""
 
 from __future__ import annotations
 

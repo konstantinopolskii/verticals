@@ -42,12 +42,8 @@ _CLIENT_TOKEN_PROP = {
     "arguments returns the original result instead of writing again.",
 }
 
-# A step's date decides where it shows (docs/design/checklist-steps.md). The owner, 21 Oct 2026: "It should be clear from
-# the MCP and it should be written in the agent's mc that vertical uses, so NOBODY will do same mistake again." So the
-# `create` and `schedule` texts carry these words, and the operator, planning and morning-report skills carry the same
-# words (tests/static/test_agent_skills.py). They live in a file of their own (`step_dates.json`), as the morning report's
-# checks do: they name the Inbox, which is no code path here, and this package keeps the word out of its strings
-# (tests/static/test_architecture.py, row 4).
+# Where a step's date puts it (docs/design/checklist-steps.md); the skills carry the same words. In a file of their own, as
+# this package's strings do not name the Inbox (tests/static/test_architecture.py, row 4).
 _STEP_DATES_TEXT = json.loads(Path(__file__).with_name("step_dates.json").read_text(encoding="utf-8"))
 STEP_DATES: str = _STEP_DATES_TEXT["rule"]
 _STEP_DATE: str = _STEP_DATES_TEXT["step_date"]
