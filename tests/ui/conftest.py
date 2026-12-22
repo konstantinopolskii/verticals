@@ -322,7 +322,9 @@ def _shutdown(proc: subprocess.Popen, port: int) -> None:
     assert released, f"port {port} still accepting connections after teardown"
 
 
-def _spawn_backend(dsn: str, owner: str, port: int, log_path: Path, tmp_path: Path) -> subprocess.Popen:
+def _spawn_backend(
+    dsn: str, owner: str, port: int, log_path: Path, tmp_path: Path, extra: dict[str, str] | None = None,
+) -> subprocess.Popen:
     """One `python -m verticals.api.app` subprocess on `port`. Factored out of `_backend` below so
     `Server.restart_backend` (S-75) can produce a byte-identical second process rather than a
     near-copy that drifts from this one."""
@@ -337,6 +339,7 @@ def _spawn_backend(dsn: str, owner: str, port: int, log_path: Path, tmp_path: Pa
         VERTICALS_LOG_LEVEL="warning",
         # The sources timer is off: the answers a scenario shows are written by the scenario, at the times it chooses.
         VERTICALS_SOURCES_TICK="0",
+        **(extra or {}),
     )
     # Append, never truncate: a restart must not erase the first process's log, which is the only
     # record of what the backend was doing before the scenario killed it.
@@ -355,11 +358,12 @@ def _spawn_backend(dsn: str, owner: str, port: int, log_path: Path, tmp_path: Pa
 
 
 @contextmanager
-def _backend(dsn: str, owner: str, tmp_path: Path) -> Iterator[Server]:
+def _backend(dsn: str, owner: str, tmp_path: Path, extra: dict[str, str] | None = None) -> Iterator[Server]:
+    """`extra` adds to the server's environment (a data folder and a recogniser, for voice comments)."""
     port = _free_port()
     log_path = tmp_path / "backend.log"
     log_path.write_text("")
-    proc = _spawn_backend(dsn, owner, port, log_path, tmp_path)
+    proc = _spawn_backend(dsn, owner, port, log_path, tmp_path, extra)
     base_url = f"http://127.0.0.1:{port}"
     server = Server(
         base_url=base_url,

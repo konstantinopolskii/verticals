@@ -13,7 +13,7 @@ import { store } from '../store'
 import { openWindow } from '../lib/windows'
 import type { DocDetail as DocDetailWire } from '../lib/api'
 import { internalLinkOf, renderBodyElement, serializeBodyElement, type InternalLink } from '../lib/bodyMarkdown'
-import { claimComments, kitActedOnThisInput } from '../lib/commentKit'
+import { claimComments, commentKit, kitActedOnThisInput } from '../lib/commentKit'
 import { clearRewritten, lightRewritten, rewritten } from '../lib/docChanges'
 import { onBeforeQuit } from '../lib/beforeQuit'
 import {
@@ -119,7 +119,8 @@ export const DocDetail = tracked(function DocDetail(raw: Props & Record<string, 
       // A click that leaves words selected is a drag to select them, for a comment, not a click that places the caret.
       const selected = window.getSelection()
       const selecting = !!selected && !selected.isCollapsed && !!bodyEl.value?.contains(selected.anchorNode)
-      if (!editingBody.value && !selecting) startBodyEdit()
+      // While the voice is on, a click chooses the words to talk about.
+      if (!editingBody.value && !selecting && !commentKit.voice) startBodyEdit()
     }
 
     function onBodyInput(event: InputEvent): void {

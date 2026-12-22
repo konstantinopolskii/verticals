@@ -1,4 +1,4 @@
-/* kk-comments 2.0.0, release 7b9fed0f855456e3: the comment kit, copied by tools/kit_sync.py with its comments taken out.
+/* kk-comments 2.0.0, release 961ebdca443ca0b9: the comment kit, copied by tools/kit_sync.py with its comments taken out.
    Part of Vertical, GNU AGPL v3 (see LICENSE). Never edit this copy: the next sync replaces it. */
 (() => {
   'use strict';
@@ -18,7 +18,9 @@
     ? { ...server.headers, ...h0 } : h0);
 
   const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
-  if (FRAMED && MODE === 'local' && !(SCRIPT && [...SCRIPT.attributes].some((a) => a.name.startsWith('data-')))) return;
+
+  const PURPOSE = SCRIPT ? [...SCRIPT.attributes].filter((a) => a.name.startsWith('data-') && a.name !== 'data-voice' && a.name !== 'data-live') : [];
+  if (FRAMED && MODE === 'local' && !PURPOSE.length) return;
 
   const STORE = (() => {
     const given = attr('store');
@@ -51,7 +53,7 @@
       write: 'Написать', dictate: 'Надиктовать', stop: 'Остановить', listening: 'Говори, я записываю',
       dictateFail: 'Диктовка здесь не работает, напиши словами', hide: 'Спрятать комментарии', hideKey: '\\',
       allDone: 'Отметить все готовыми', allDoneSaid: 'Все отмечены готовыми', wholePage: 'Ко всей странице',
-      wholePagePh: 'Комментарий ко всей странице', answers: ['Круто', 'Хз', 'Точно нет'], call: 'Позвонить', callTitle: 'Наговорить комментарии голосом', hangUp: 'Положить трубку', callName: 'Звонок', callStart: 'Выдели место и говори', callNext: 'Выдели следующее место', callPage: 'Про всю страницу', callReply: 'Ответ %s', voiceDenied: 'Нет доступа к микрофону', play: 'Слушать', decoding: 'Расшифровываю', picture: 'картинка', agentDone: 'сделано', agentAsk: 'есть вопрос',
+      wholePagePh: 'Комментарий ко всей странице', answers: ['Круто', 'Хз', 'Точно нет'], voice: 'Наговорить комментарии', voiceName: 'Голос', voiceStop: 'Закончить', voiceHow: 'Наведи на слова и говори', voiceHowTap: 'Коснись слов и говори', voiceGo: 'Говори и наводи на слова', voiceGoTap: 'Говори и касайся слов', voiceWords: 'Слова у курсора', voiceDenied: 'Нет доступа к микрофону', play: 'Слушать', playStop: 'Остановить', decoding: 'Расшифровываю', picture: 'картинка', agentDone: 'сделано', agentAsk: 'есть вопрос',
       agentName: 'Claude', copyTitle: 'Скопировать все комментарии', you: 'Ты', resolvedSaid: 'Ветка в готовых',
     },
     en: {
@@ -66,7 +68,7 @@
       months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
       write: 'Write', dictate: 'Dictate', stop: 'Stop', listening: 'Speak, I am writing it down',
       dictateFail: 'Dictation does not work here, type instead', hide: 'Hide comments', hideKey: '\\',
-      allDone: 'Resolve all', allDoneSaid: 'All resolved', wholePage: 'The whole page', wholePagePh: 'A comment on the whole page', answers: ['Nice', 'Not sure', 'No way'], call: 'Call', callTitle: 'Talk your comments', hangUp: 'Hang up', callName: 'Call', callStart: 'Select a place and talk', callNext: 'Select the next place', callPage: 'About the whole page', callReply: 'Reply to %s', voiceDenied: 'No access to the microphone', play: 'Play', decoding: 'Decoding',
+      allDone: 'Resolve all', allDoneSaid: 'All resolved', wholePage: 'The whole page', wholePagePh: 'A comment on the whole page', answers: ['Nice', 'Not sure', 'No way'], voice: 'Talk your comments', voiceName: 'Voice', voiceStop: 'Finish', voiceHow: 'Point at words and talk', voiceHowTap: 'Tap words and talk', voiceGo: 'Talk and point at words', voiceGoTap: 'Talk and tap words', voiceWords: 'Words at the cursor', voiceDenied: 'No access to the microphone', play: 'Play', playStop: 'Stop', decoding: 'Decoding',
       picture: 'picture', agentDone: 'done', agentAsk: 'a question', agentName: 'Claude', copyTitle: 'Copy all comments', you: 'You', resolvedSaid: 'Moved to resolved',
     },
   };
@@ -146,7 +148,7 @@
 .root {
   --bg: #fff; --tx: #000; --tx2: rgba(0,0,0,.5); --tx3: rgba(0,0,0,.3);
   --ov: rgba(0,0,0,.03); --st: rgba(0,0,0,.06); --bd: rgba(0,0,0,.1); --bd2: rgba(0,0,0,.2);
-  --h: 32px; --hit: 32px;
+  --h: 32px; --hit: 32px; --paper: #fff;
   --sh: 0 0 0 .5px rgba(16,18,32,.06), 0 2px 6px rgba(16,18,32,.03), 0 24px 56px -16px rgba(16,18,32,.16);
   --ring: 0 0 0 .5px rgba(16,18,32,.07); --soft: 0 2px 6px rgba(16,18,32,.03), 0 24px 56px -16px rgba(16,18,32,.16);
   font-family: var(--kkc-font, "Commissioner", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif);
@@ -158,7 +160,7 @@
 .root.dark .shout {
   --bg: #fff; --tx: #000; --tx2: rgba(0,0,0,.5); --tx3: rgba(0,0,0,.3);
   --ov: rgba(0,0,0,.03); --st: rgba(0,0,0,.06); --bd: rgba(0,0,0,.1); --bd2: rgba(0,0,0,.2); }
-.root.dark { --sh: 0 0 0 .5px rgba(255,255,255,.16); --ring: 0 0 0 .5px rgba(255,255,255,.16); --soft: none; }
+.root.dark { --paper: #000; --sh: 0 0 0 .5px rgba(255,255,255,.16); --ring: 0 0 0 .5px rgba(255,255,255,.16); --soft: none; }
 .root.phone { --h: 44px; --hit: 44px; }
 .shout { background: var(--bg); color: var(--tx); }
 button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; text-align: inherit;
@@ -192,6 +194,7 @@ svg { display: block; flex: none; }
 .dock .list[aria-expanded="true"], .dock .list[aria-expanded="true"]:hover { background: var(--tx); color: var(--bg); }
 .root.listing .dock, .dock { z-index: 7; }
 .root.dock-later .dock { transition-delay: 120ms; }
+.root.phone.listing:has(.sheet.has-active) .dock { opacity: 0; transform: translateY(8px); pointer-events: none; }
 
 .dock .list { width: 40px; padding: 0 !important; justify-content: center; border-radius: 999px !important; }
 .dock .list .word { display: none; }
@@ -242,13 +245,14 @@ svg { display: block; flex: none; }
 .bf .field.big, .bf .field.big.has { display: block; padding: 0; border-radius: 0; background: transparent; color: var(--tx); }
 .field.big { font-size: 28px; line-height: 36px; font-weight: 400; }
 .field.big .tw { position: relative; }
-.field.big textarea, .compose-card .field.big textarea { display: block; width: 100%; min-height: 36px; max-height: 288px; padding: 0; font: inherit;
+.field.big textarea, .compose-card .field.big textarea { display: block; width: 100%; min-height: 0; max-height: none; padding: 0; font: inherit;
   line-height: inherit; color: inherit; caret-color: transparent; overflow: hidden auto; scrollbar-width: none; }
 .field.big textarea::-webkit-scrollbar { display: none; }
 .field.big textarea::placeholder { color: transparent; }
 .field.big .hint { position: absolute; left: 9px; right: 0; top: 0; color: var(--tx3); pointer-events: none; }
 .field.big .hint[hidden] { display: none; }
 .field.big .line { position: absolute; left: 0; top: 0; width: 3px; height: 28px; border-radius: 999px; background: var(--tx); pointer-events: none; }
+.field.big.has:not(:focus-within) .line { opacity: .35; }
 .field.big .line.blink { animation: kkc-blink 1060ms steps(1) infinite; }
 @keyframes kkc-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
 .field.big .mirror { position: absolute; left: 0; top: 0; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
@@ -261,25 +265,31 @@ svg { display: block; flex: none; }
 .field.big.has .mic { display: none; }
 .field.big .ckey { width: 40px; height: 40px; border-radius: 999px; background: #202122; color: #fff; display: grid; place-items: center; }
 .field.big .ckey[hidden] { display: none; }
-.field.big .ckey svg { width: 18px; height: 18px; }
+.field.big .ckey svg { width: 15px; height: 20px; }
 .root.dark .bf .field.big .ckey { background: #dedede; color: #000; }
 .oval .field.big .ckey { width: 44px; height: 44px; }
 
-.call .cplace { font-size: 20px; line-height: 28px; font-weight: 400; color: var(--tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.call .csaid { margin-top: 2px; max-height: 72px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
-  font-size: 28px; line-height: 36px; font-weight: 400; color: var(--tx); overflow-wrap: anywhere; }
-.call .cwait { color: var(--tx3); }
-.call .ccaret { display: inline-block; width: 3px; height: 28px; margin-left: 2px; vertical-align: -6px; border-radius: 999px; background: var(--tx); }
-.call .ccaret.blink { animation: kkc-blink 1060ms steps(1) infinite; }
+.call .vhow { font-size: 28px; line-height: 36px; font-weight: 400; color: var(--tx3); transition: color 200ms ${EASE}; }
+.call.live .vhow { color: var(--tx); }
+.oval.call .vhow { font-size: 20px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .call .end { position: absolute; right: 20px; bottom: 20px; width: 40px; height: 40px; border-radius: 999px; background: #202122; color: #fff; display: grid; place-items: center; }
-.call .end svg { width: 18px; height: 18px; transform: rotate(135deg); }
+.call .end svg { width: 12px; height: 12px; }
 .root.dark .call .end { background: #dedede; color: #000; }
-.oval.call .csaid { margin-top: 0; max-height: 28px; font-size: 20px; line-height: 28px; }
-.oval.call .ccaret { height: 20px; vertical-align: -4px; }
-.oval.call:not(.has-words) .csaid { display: none; }
-.oval.call.has-words .cplace { display: none; }
-.oval.call:not(.has-words) .cplace.quote { color: var(--tx); }
 .oval.call .end { right: 6px; bottom: 6px; width: 44px; height: 44px; }
+.dock .list .st { display: none; width: 12px; height: 12px; }
+.root.voicing .dock .list .st { display: block; }
+.root.voicing .dock .list .bubble, .root.voicing .dock .list .pl { display: none; }
+.root.dock-off.voicing .dock { display: flex; }
+.phone .dock .icon { width: 44px; height: 44px; }
+
+.ink { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 4; pointer-events: none; overflow: visible; color: #000; }
+.ink path, .ink circle, .ink rect { fill: currentColor; }
+.ink .on, .said { color: #fff; }
+.root.dark .ink { color: #fff; }
+.root.dark .ink .on, .root.dark .said { color: #000; }
+.said { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; }
+.w { position: absolute; left: 0; top: 0; transform-origin: 0 0; font-size: 16px; line-height: 22px; font-weight: 500; white-space: nowrap; }
+.w.ruler { position: fixed; visibility: hidden; width: max-content; white-space: normal; pointer-events: none; }
 
 .msg .voice { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; }
 .msg .voice .play { flex: none; width: 32px; height: 32px; border-radius: 999px; background: var(--tx); color: var(--bg); display: grid; place-items: center; }
@@ -301,8 +311,13 @@ svg { display: block; flex: none; }
 .root.dark .foot.bf > .answers .ans, .root.dark .reply.bf > .answers .ans { background: #dedede; color: #000; }
 .foot.bf .field.big, .reply.bf .field.big { font-size: 20px; line-height: 28px; }
 .card.corner > .foot.bf .field.big textarea, .sheet > .foot.bf .field.big textarea,
-.panel .body > .thread.in-list:is(.on, .folding) > .reply.bf .field.big textarea { min-height: 28px; max-height: 168px; line-height: 28px; padding: 0; }
+.panel .body > .thread.in-list:is(.on, .folding) > .reply.bf .field.big textarea { min-height: 0; max-height: none; line-height: inherit; padding: 0; }
 .foot.bf .field.big .line, .reply.bf .field.big .line { height: 20px; }
+
+.card.corner > .foot.bf .field.big .ret, .sheet > .foot.bf .field.big .ret { margin: 0; }
+
+.card.corner > .foot.bf::before, .panel .body > .thread.in-list:is(.on, .folding) > .reply.bf::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: -28px; height: 56px; background: var(--paper); }
+.panel .body > .thread.in-list:is(.on, .folding) { isolation: isolate; }
 .foot.bf .field.big .tools, .reply.bf .field.big .tools,
 .panel .body > .thread.in-list:is(.on, .folding) > .reply.bf .field.big .tools { right: -52px; bottom: -6px; min-height: 0; }
 .panel .body > .thread.in-list:is(.on, .folding) > .reply.bf .field.big .ret { margin: 0; }
@@ -325,9 +340,24 @@ svg { display: block; flex: none; }
 .root.dark .bf .field.big .ret, .root.dark .bf .field.big .mic { background: #dedede; color: #000; }
 
 .oval { pointer-events: auto; position: fixed; z-index: 6; left: 12px; right: 12px; bottom: 0; margin-bottom: calc(8px + env(safe-area-inset-bottom)); padding: 14px 68px 14px 22px;
-  border-radius: 999px; box-shadow: var(--sh); }
+  border-radius: 28px; box-shadow: var(--sh); }
 .oval .field.big { font-size: 20px; line-height: 28px; }
-.oval .field.big textarea { min-height: 28px; max-height: 140px; }
+
+.sheet .body > .thread.in-list.on > .reply.bf { position: relative; margin: 8px 0 0; padding: 10px 40px 8px 0; }
+.phone .reply.bf .field.big .ret, .phone .reply.bf .field.big .ckey, .phone .foot.bf .field.big .ret, .phone .foot.bf .field.big .ckey { width: 44px; height: 44px; min-width: 44px; margin: 0; }
+.phone .reply.bf .field.big .tools, .phone .foot.bf .field.big .tools { bottom: -8px; }
+
+.bf .field.big.s20 { font-size: 20px; line-height: 28px; }
+.bf .field.big.s16 { font-size: 16px; line-height: 22px; }
+.bf .field.big.s20 .line { height: 20px; }
+.bf .field.big.s16 .line { height: 16px; }
+.bf .field.big.s16 .tw { margin-right: var(--kkc-more, -48px); padding-bottom: 44px; }
+.oval { --kkc-more: -46px; }
+.sheet .body > .thread.in-list.on > .reply.bf { --kkc-more: -40px; }
+.oval .field.big textarea { line-height: inherit; }
+
+.backdrop { transition: opacity 200ms ${EASE}; }
+.root.beside .backdrop { opacity: 0 !important; pointer-events: none; }
 .oval .field.big .line { height: 20px; }
 .oval .field.big .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .oval .field.big .tools { right: -60px; bottom: -8px; }
@@ -384,6 +414,9 @@ svg { display: block; flex: none; }
 .mt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 22px; }
 .more { flex: none; align-self: center; width: var(--h); height: var(--h); margin: -4px -8px -4px 0; border-radius: 12px; display: grid; place-items: center;
   color: var(--tx2); transition: opacity 120ms ${EASE}, background-color 120ms ${EASE}, color 120ms ${EASE}; }
+
+.phone .mh > .more { margin: -12px -14px -12px 0; }
+.phone .msg.cont > .more { top: -11px; right: -14px; }
 .more:hover { background: var(--st); color: var(--tx); }
 .more svg { width: 16px; height: 16px; }
 
@@ -499,6 +532,15 @@ ${PILE_CSS}
 .phone .menu button { min-height: 44px; }
 .menu button:hover, .menu button:focus-visible { background: var(--st); outline: 0; }
 .menu .kbd { margin-left: auto; padding-left: 16px; color: var(--tx3); font-size: 14px; line-height: 20px; }
+
+.menu.choice { min-width: 230px; max-width: calc(100vw - 16px); }
+.menu.choice button > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu hr { height: 1px; margin: 4px 16px; border: 0; background: var(--bd); }
+.menu .tick, .menu .lvl { visibility: hidden; flex: none; margin-left: auto; }
+.menu .tick { width: 16px; height: 16px; }
+.menu .lvl { display: flex; align-items: center; gap: 3px; height: 16px; padding-left: 16px; }
+.menu .lvl i { width: 3px; height: 3px; border-radius: 999px; background: currentColor; }
+.menu [aria-checked="true"] :is(.tick, .lvl) { visibility: visible; }
 .toast { position: fixed; z-index: 9; left: 50%; bottom: 80px; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 4px 0 16px;
   border-radius: 16px; pointer-events: auto; white-space: nowrap; }
 .toast.plain { padding: 0 16px; }
@@ -556,6 +598,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     plus: ['M8 3.5v9', 'M3.5 8h9'],
 
     phone: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
+
+    wave: ['M0 7.5a1.5 1.5 0 0 1 3 0v5a1.5 1.5 0 0 1-3 0z', 'M6 3a1.5 1.5 0 0 1 3 0v14a1.5 1.5 0 0 1-3 0z', 'M12 7.5a1.5 1.5 0 0 1 3 0v5a1.5 1.5 0 0 1-3 0z'],
+    stop: 'M2.5 0h7A2.5 2.5 0 0 1 12 2.5v7A2.5 2.5 0 0 1 9.5 12h-7A2.5 2.5 0 0 1 0 9.5v-7A2.5 2.5 0 0 1 2.5 0z',
 
     ret: 'M10.4884 0L8.69887 1.96935C8.99895 1.96935 9.53665 1.95858 9.91145 1.96935L12.4644 1.9696V6L11.7415 6.75764L4.19779 6.76335L3.00072 7.07692L4.02586 6.57679L6.98967 3.72722C6.07593 3.72847 5.34209 3.72596 4.42835 3.72722C3.14754 4.92308 1.19699 6.76335 0 7.84615C1.6471 9.38462 3.14754 10.7692 4.44562 11.9925C5.29355 11.995 6.14174 11.9975 6.98967 12L4.02586 9.07692L3.00072 8.61538L4.19779 8.87087L12.8571 8.86457L14.4 7.28571V1.96985V0L10.4884 0Z',
     bubble: ['M3 4.8C3 3.8 3.8 3 4.8 3h6.4c1 0 1.8.8 1.8 1.8v4.4c0 1-.8 1.8-1.8 1.8H7.2L4.6 13v-2H4.8C3.8 11 3 10.2 3 9.2z'],
@@ -727,7 +772,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   let changedAt = 0;
   const placed = new Map();
   const mine = (m) => (MODE === 'local' ? (m.author === ME && (m.role || 'user') === 'user') : (m.author === ME && m.role !== 'agent'));
-  const visible = (t) => !t.archived;
+
+  let pen = null;
+  const visible = (t) => !t.archived && !(pen && !pen.reply && pen.t === t);
   const openCount = () => threads.filter((t) => visible(t) && !t.resolved).length;
 
   const statePath = () => {
@@ -751,6 +798,14 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const markSeen = (t) => { const now = Date.now(); if (t) seen.t[t.threadId] = now; else { seen.all = now; seen.t = {}; } lsSet(SEEN_KEY, seen); };
 
   let saveTimer = null, lastSent = '';
+
+  const had = new Set(), made = new Set();
+  const noteHad = (own) => {
+    const one = (id) => { if (!had.has(id)) { had.add(id); if (own) made.add(id); } };
+    for (const t of threads) { one(t.threadId); for (const m of t.messages || []) one(m.messageId); }
+  };
+  const stub = (t) => !!t.archived && !(t.messages || []).length;
+  const stubOf = (t) => ({ threadId: t.threadId, resolved: true, archived: true, anchorQuote: '', anchorPrefix: '', anchorSuffix: '', sectionSlug: '', cluster: null, messages: [], goneAt: new Date().toISOString() });
   const stateBody = () => JSON.stringify({ page: PAGE, threads: window.hzComments(), answers: window.kkAnswers ? window.kkAnswers() : null,
     go: window.kkGo || null, goButton: GO_ON });
   const postState = (body) => fetch(STORE + '/__state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
@@ -763,13 +818,82 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       postState(body).then((r) => { if (r.ok) lastSent = body; }).catch(() => {});
     }, 800);
   };
+  const send = () => { if (typeof window.kkSaveSoon === 'function') window.kkSaveSoon(); else if (HAS_STORE) saveOwn(); };
   const saveLocal = () => {
+    noteHad(true);
+
+    if (threads.some((t) => !stub(t))) threads = threads.filter((t) => !stub(t) || !(Date.now() - Date.parse(t.goneAt) > 30 * 864e5));
     lsSet(LS_KEY, threads);
     changedAt = Date.now();
-    if (typeof window.kkSaveSoon === 'function') window.kkSaveSoon();
-    else if (HAS_STORE) saveOwn();
+    pullAgent(true);
+    send();
     paintGo();
     emit('change', { threads: window.hzComments() });
+  };
+
+  const PEN_KEY = 'kkc-live:' + (STORE || location.origin) + PAGE;
+  let penT = 0, penAt = 0;
+  const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) {  } };
+  const flushPen = () => {
+    if (!pen || !pen.m || pen.sent === pen.m.body) return;
+    pen.sent = pen.m.body; pen.saved = true; penAt = Date.now();
+    saveLocal();
+  };
+  const penOf = (make, into) => {
+    const me = { t: null, m: null, raw: '', reply: !!into, sent: null, saved: false, given: false };
+    me.put = (text) => {
+      const v = text.trim();
+      me.raw = text;
+      if (!v) { me.drop(); return; }
+      if (!me.m) {
+        if (into) { me.t = into; me.m = make(); into.messages.push(me.m); } else { me.t = make(); me.m = me.t.messages[0]; threads.push(me.t); }
+        pen = me; penAt = Date.now() - 20000;
+      }
+      me.m.body = v; me.m.at = new Date().toISOString();
+      clearTimeout(penT);
+      penT = setTimeout(() => {
+        if (pen !== me) return;
+        lsSet(PEN_KEY, { thread: me.t.threadId, message: me.m, whole: me.reply ? null : me.t });
+        if (Date.now() - penAt > 30000) flushPen();
+      }, 250);
+    };
+
+    me.drop = () => {
+      if (!me.m) return;
+      clearTimeout(penT); lsDel(PEN_KEY);
+
+      const was = me.saved || me.given;
+      had.add(me.t.threadId); had.add(me.m.messageId);
+      if (me.reply) { me.t.messages.splice(me.t.messages.indexOf(me.m), 1); if (was) me.t.gone = [...(me.t.gone || []), me.m.messageId]; }
+      else if (was) threads[threads.indexOf(me.t)] = stubOf(me.t);
+      else threads.splice(threads.indexOf(me.t), 1);
+      if (pen === me) pen = null;
+      me.t = null; me.m = null; me.saved = false; me.given = false; me.sent = null;
+      if (was) saveLocal();
+    };
+
+    me.done = () => {
+      if (!me.m) return null;
+      clearTimeout(penT); lsDel(PEN_KEY);
+      if (pen === me) pen = null;
+      saveLocal();
+      return me.t;
+    };
+    return me;
+  };
+  const newMessage = (text) => ({ messageId: uid('m'), author: ME, body: text || '', role: 'user', at: new Date().toISOString() });
+
+  const wakePen = () => {
+    const w = lsGet(PEN_KEY, null);
+    if (!w || !w.message || !w.message.messageId) return;
+    lsDel(PEN_KEY);
+    const t = threads.find((x) => x.threadId === w.thread);
+    const m = t && t.messages.find((x) => x.messageId === w.message.messageId);
+    if (m) { if (String(w.message.at) >= String(m.at)) { m.body = w.message.body; m.at = w.message.at; } }
+    else if (t) t.messages.push(w.message);
+    else if (w.whole && Array.isArray(w.whole.messages)) { w.whole.messages[0] = w.message; threads.push(w.whole); }
+    else return;
+    saveLocal();
   };
   const fromServer = (list) => {
 
@@ -819,9 +943,14 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const extra = kept.filter((t) => t && t.threadId && Array.isArray(t.messages) && !known.has(t.threadId));
     threads = fromFile.concat(extra);
     loaded = true;
+    noteHad();
     if (extra.length || fromFile.some((t, i) => t !== fileThreads[i])) saveLocal();
+    wakePen();
   };
-  window.hzComments = () => (loaded ? JSON.parse(JSON.stringify(threads.map(({ anchor, kind, team, serverId, ...t }) => t))) : []);
+  window.hzComments = () => {
+    if (pen && pen.m) pen.given = true;
+    return (loaded ? JSON.parse(JSON.stringify(threads.map(({ anchor, kind, team, serverId, ...t }) => t))) : []);
+  };
 
   const post = async (body) => {
     const r = await fetch(server.post, { method: 'POST', credentials: 'same-origin',
@@ -836,8 +965,11 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
   const probeVoice = async () => {
     if (!REC) return;
-    if (MODE === 'server') { voiceOK = !!(server && server.voice); return; }
-    voiceOK = HAS_STORE && attr('voice') != null;
+    voiceOK = MODE === 'server' ? !!(server && server.voice) : HAS_STORE && attr('voice') != null;
+
+    if (voiceOK && navigator.permissions && navigator.permissions.query) {
+      try { const m = await navigator.permissions.query({ name: 'microphone' }); if (m.state === 'denied') voiceOK = false; } catch (e) {  }
+    }
   };
   const fmtDur = (x) => { const n = Math.max(0, Math.round(+x || 0)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
 
@@ -860,10 +992,19 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     return { voice: { id, src: j.src, dur: Math.round(meta.dur * 10) / 10, type: kind, state: 'pending' } };
   };
 
-  const voiceRow = (m) => {
+  const urlOf = (v) => (MODE === 'server' || /^https?:/.test(v.src) ? v.src : (STORE || '') + v.src);
+  let playing = null;
+  const playVoice = (m) => {
+    const was = playing;
+    if (was) { was.audio.pause(); playing = null; if (was.id === m.messageId) return; }
+    const audio = new Audio(urlOf(m.voice)), p = playing = { id: m.messageId, audio }, over = () => { if (playing === p) playing = null; };
+    audio.addEventListener('ended', over);
+    audio.play().catch(over);
+  };
+  const voiceRow = (m, own) => {
     const v = m.voice;
-    if (!v || !v.src) return null;
-    const url = MODE === 'server' || /^https?:/.test(v.src) ? v.src : (STORE || '') + v.src;
+    if (!v || !v.src || (own && m.body && v.state !== 'pending' && v.state !== 'uploading')) return null;
+    const url = urlOf(v);
     const btn = h('button', { class: 'play', type: 'button', 'aria-label': W.play, title: W.play });
     let audio = null;
     btn.addEventListener('click', (e) => {
@@ -923,6 +1064,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       else if (t.threadId === hovered) (t.team ? markTeamOn : markHover).add(r);
       else (t.team ? markTeam : marks).add(r);
     }
+    for (const r of landing) marks.add(r);
   };
   const mark = () => {
     if (!index) buildIndex();
@@ -946,12 +1088,13 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const setHidden = (v, note) => {
     kitHidden = v;
     root.classList.toggle('hidden', kitHidden);
-    if (kitHidden) { hideAsk(); closeMenu(); if (layer) closeLayer({ force: true, keep: true }); }
+    if (kitHidden) { cutOff(); hideAsk(); closeMenu(); if (layer) closeLayer({ force: true, keep: true }); }
     else if (toast) { toast.remove(); toast = null; }
     mark();
     emit(v ? 'hide' : 'show', {});
   };
-  const setActive = (id) => { active = id; if (HL) mark(); if (listOpen()) layer.el.classList.toggle('has-active', !!id); };
+  const setActive = (id) => { if (editing && editing.t.threadId !== id) { if (editing.changed()) editing.keep(); editing = null; }
+    if (pen && pen.reply && pen.t && pen.t.threadId !== id) pen.done(); active = id; if (HL) mark(); if (listOpen()) layer.el.classList.toggle('has-active', !!id); };
 
   let focusNext = null;
 
@@ -1061,6 +1204,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   };
   const activate = (t, focus = !isPhone()) => {
     if (active === t.threadId) return;
+    if (listOpen() && layer.compose && layer.keepDraft) layer.keepDraft(true);
     markSeen(t);
     focusNext = focus && !t.resolved ? t.threadId : null;
     morph([active, t.threadId], () => { setActive(t.threadId); refreshList(); });
@@ -1095,10 +1239,11 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
   const bubble = h('i', { class: 'bubble mark', 'aria-hidden': 'true' });
   const plusMark = svg(ICON.plus, { w: '2' }); plusMark.setAttribute('class', 'pl');
+  const stopMark = svg(ICON.stop, { box: '0 0 12 12', fill: true }); stopMark.setAttribute('class', 'st');
   const listBtn = h('button', { class: 'list', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
 
-    onclick: () => (!listOpen() ? (openCount() ? openList() : startDraft(null, null, { page: true })) : listBtn.classList.contains('as-plus') ? startPageDraft() : closeLayer({ force: true, keep: true })) },
-    bubble, h('span', { class: 'word', text: W.comments }), plusMark);
+    onclick: () => (root.classList.contains('voicing') ? call && finish(call) : !listOpen() ? (openCount() ? openList() : startDraft(null, null, { page: true })) : listBtn.classList.contains('as-plus') ? startPageDraft() : closeLayer({ force: true, keep: true })) },
+    bubble, h('span', { class: 'word', text: W.comments }), plusMark, stopMark);
   const turnDock = (open) => {
     const w0 = listBtn.offsetWidth;
     listBtn.classList.toggle('as-plus', open);
@@ -1120,7 +1265,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const count = () => {
     const n = openCount(), news = anyUnread();
     lastN = n;
-    if (!listBtn.classList.contains('as-plus')) listBtn.setAttribute('aria-label', W.comments + (n ? ', ' + n : '') + (news ? ', ' + W.unread.toLowerCase() : ''));
+    if (!listBtn.classList.contains('as-plus') && !root.classList.contains('voicing')) listBtn.setAttribute('aria-label', W.comments + (n ? ', ' + n : '') + (news ? ', ' + W.unread.toLowerCase() : ''));
   };
 
   const paintGo = () => {
@@ -1211,6 +1356,12 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
   const drafts = new Map(lsGet('kkc-drafts:' + PAGE, []));
   const keepDrafts = () => lsSet('kkc-drafts:' + PAGE, [...drafts].slice(-30));
+  const keepSoon = debounce(keepDrafts, 300);
+
+  const flash = (t) => {
+    const r = placed.get(t.threadId);
+    if (r && HL) { markOn.add(r); setTimeout(() => { if (active !== t.threadId) mark(); }, 700); }
+  };
 
   const insetTo = (el) => {
     const b = listBtn.getBoundingClientRect(), c = el.getBoundingClientRect();
@@ -1232,6 +1383,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   };
   const shrinkToDock = async (el, now) => {
     if (!el.isConnected) return;
+    el.inert = true;
 
     if (!el.kkcInset && !root.classList.contains('dock-off')) el.kkcInset = insetTo(el);
     if (!el.kkcInset && !now && !reduced()) await animate(el, [{ opacity: 1 }, { opacity: 0 }], 120);
@@ -1277,6 +1429,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (l.keepDraft) l.keepDraft();
     if (toast && toastLayer === l) dropToast(true);
     if (l.beforeClose) l.beforeClose(opts);
+    if (l.el) l.el.inert = true;
     layer = null;
     const aside = root.classList.contains('listing') || root.classList.contains('sheeted');
     root.classList.remove('listing', 'sheeted');
@@ -1382,8 +1535,14 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const closeMenu = () => { root.classList.remove('menuing'); if (menu) { const m = menu; menu = null; if (m.button) m.button.setAttribute('aria-expanded', 'false'); animate(m.el, [{ opacity: 1 }, { opacity: 0 }], 120).then(() => m.el.remove()); } };
   const openMenu = (button, items) => {
     closeMenu();
-    const el = h('div', { class: 'menu', role: 'menu' }, items.map((it) => h('button', { type: 'button', role: 'menuitem',
-      class: it.danger ? 'danger' : null, onclick: (e) => { e.stopPropagation(); closeMenu(); it.run(); } }, h('span', { text: it.label }), it.kbd ? h('span', { class: 'kbd', text: it.kbd }) : null)));
+
+    const show = () => { for (const [b, it] of rows) if (it.on) b.setAttribute('aria-checked', String(!!it.on())); };
+    const rows = items.filter((it) => !it.rule).map((it) => [h('button', { type: 'button', role: it.one ? 'menuitemradio' : it.check ? 'menuitemcheckbox' : 'menuitem',
+      class: it.danger ? 'danger' : null, onclick: async (e) => { e.stopPropagation(); if (it.stay) { const r = it.run(); show(); await r; show(); } else { closeMenu(); it.run(); } } }, h('span', { text: it.label }), it.kbd ? h('span', { class: 'kbd', text: it.kbd }) : null,
+      it.level ? h('span', { class: 'lvl', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')) : it.check ? svg(ICON.check, { w: '2' }) : null), it]);
+    for (const [b, it] of rows) if (it.check) b.lastChild.setAttribute('class', 'tick');
+    show();
+    const el = h('div', { class: 'menu' + (rows.some(([, it]) => it.on) ? ' choice' : ''), role: 'menu' }, items.map((it) => (it.rule ? h('hr') : rows.find((r) => r[1] === it)[0])));
     root.append(el);
     root.classList.add('menuing');
     const b = button.getBoundingClientRect();
@@ -1394,7 +1553,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     el.style.setProperty('top', Math.round(downward ? b.bottom + 6 : b.top - 6 - ht) + 'px');
     el.style.setProperty('transform-origin', (right ? 'right ' : 'left ') + (downward ? 'top' : 'bottom'));
     button.setAttribute('aria-expanded', 'true');
-    menu = { el, button };
+    menu = { el, button, get lvl() { const b = el.querySelector('[aria-checked="true"] .lvl'); return b ? [...b.children] : null; } };
     animate(el, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'scale(1)' }], 120);
     el.querySelector('button').focus({ preventScroll: true });
   };
@@ -1404,9 +1563,34 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     ta.value = initial;
     const send = h('button', { class: 'ret', type: 'button', 'aria-label': submit, title: submit + ' · ↵', disabled: !initial.trim() }, svg(ICON.ret, { box: '0 0 15 12', fill: true }));
     const err = h('div', { class: 'err', role: 'alert', hidden: true });
-    const grow = () => { ta.style.setProperty('height', 'auto'); ta.style.setProperty('height', Math.min(ta.scrollHeight, 240) + 'px'); if (layer && layer.position && !layer.sheet) layer.position(); };
 
-    const callKey = big && onCall && voiceOK ? h('button', { class: 'ckey', type: 'button', 'aria-label': W.call, title: W.callTitle }, svg(ICON.phone, { box: '0 0 24 24', fill: true })) : null;
+    let steps = null, step = 0, grown = false;
+    const setStep = (i) => { step = i; box.classList.toggle('s20', steps[i].px === 20 && i > 0); box.classList.toggle('s16', steps[i].px === 16); };
+    const linesNow = () => { ta.style.setProperty('height', 'auto'); return Math.round(ta.scrollHeight / steps[step].lh); };
+    const roomNow = () => {
+      const vh = window.visualViewport ? visualViewport.height : innerHeight;
+      const card = box.closest('.compose-card, .oval');
+      return Math.max(120, card ? vh - 32 - (card.offsetHeight - ta.offsetHeight) : vh * 0.5);
+    };
+    const grow = () => {
+      if (!big) { ta.style.setProperty('height', 'auto'); ta.style.setProperty('height', Math.min(ta.scrollHeight, 240) + 'px'); if (layer && layer.position && !layer.sheet) layer.position(); return; }
+      if (!box.isConnected) return;
+      if (!steps) { const px = Math.round(parseFloat(getComputedStyle(box).fontSize)) || 28; steps = [{ px: 28, lh: 36, max: 4 }, { px: 20, lh: 28, max: 6 }, { px: 16, lh: 22, max: Infinity }].filter((x) => x.px <= Math.max(px, 16)); }
+      const b0 = box.offsetHeight, was = step;
+      while (step < steps.length - 1 && linesNow() > steps[step].max) setStep(step + 1);
+      while (step > 0 && step <= was) { setStep(step - 1); if (linesNow() > steps[step].max - 1) { setStep(step + 1); break; } }
+      ta.style.setProperty('height', 'auto');
+      const h1 = Math.min(ta.scrollHeight, Math.round(roomNow()));
+      ta.style.setProperty('height', h1 + 'px');
+      ta.scrollTop = ta.selectionEnd >= ta.value.length ? ta.scrollHeight : ta.scrollTop;
+      placeLine();
+
+      if (step !== was && grown && b0 > 0 && !reduced() && ta.animate) ta.animate([{ height: Math.max(0, h1 + b0 - box.offsetHeight) + 'px', opacity: .15 }, { opacity: 1, offset: .7 }, { height: h1 + 'px', opacity: 1 }], { duration: 200, easing: EASE });
+      grown = true;
+      if (layer && layer.position && !layer.sheet) layer.position();
+    };
+
+    const callKey = big && onCall && voiceOK ? h('button', { class: 'ckey', type: 'button', 'aria-label': W.voice, title: W.voice }, svg(ICON.wave, { box: '0 0 15 20', fill: true })) : null;
     const mic = !callKey && voice && SR && isPhone() ? h('button', { class: 'mic', type: 'button', 'aria-label': W.dictate, title: W.dictate }, svg(ICON.mic)) : null;
     let rec = null;
     const stopTalk = () => { if (rec) { try { rec.stop(); } catch (e) {  } } };
@@ -1502,13 +1686,19 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     send.addEventListener('click', go);
     showTools();
     requestAnimationFrame(grow);
-    const api = { el: box, ta, answers: ansEl, arm: () => { box.classList.add('armed'); blink(); placeLine(); },
+    const api = { el: box, ta, answers: ansEl, grow,
+      type: (ch) => { api.focus(); ta.value += ch; ta.dispatchEvent(new Event('input', { bubbles: true })); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {  } }, arm: () => { box.classList.add('armed'); blink(); placeLine(); },
       value: () => ta.value, dirty: () => ta.value.trim() !== initial.trim() && !!ta.value.trim(),
       focus: () => { ta.focus({ preventScroll: true }); const n = ta.value.length; try { ta.setSelectionRange(n, n); } catch (e) {  } },
       dictate: talk, stop: stopTalk, extras };
+    if (big) { ta.kkcApi = api; ta.addEventListener('focus', () => { next = null; root.classList.remove('beside'); }); }
     if (autofocus) requestAnimationFrame(() => api.focus());
     return api;
   };
+
+  const written = () => { for (const ta of root.querySelectorAll('.field.big textarea')) if (ta.kkcApi && ta.value.trim() && !ta.closest('[inert]')) return ta.kkcApi; return null; };
+
+  let next = null;
 
   const teamChip = (onChange) => {
     if (MODE !== 'server' || !server.teamToggle) return null;
@@ -1547,6 +1737,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
   const startDraft = (range, element, opts = {}) => {
     if (!loaded || kitHidden) return;
+    cutOff();
     const page = !!opts.page;
     hideAsk();
     closeMenu();
@@ -1579,6 +1770,13 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (!quietly) { const sel = getSelection(); if (sel) sel.removeAllRanges(); }
     const key = strip(quote);
     const submit = MODE === 'server' ? W.send : W.save;
+    const mineNow = MODE === 'server' ? null : penOf(() => ({ threadId: uid('c'), resolved: false, archived: false, anchorQuote: quote,
+      anchorPrefix: ctx.prefix, anchorSuffix: ctx.suffix, sectionSlug: keep ? sectionOf(keep) : '', cluster: null, ...(anchorEl ? { anchorEl } : {}), messages: [newMessage()] }));
+    const onInput = (v) => {
+      if (mineNow) { mineNow.put(v); if (drafts.delete(key)) keepDrafts(); return; }
+      if (v.trim()) drafts.set(key, v); else drafts.delete(key);
+      keepSoon();
+    };
     let c, sent = false, dropDraft = () => {};
     const finish = async (text, extra, rec) => {
       let made;
@@ -1591,28 +1789,25 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
         threads.push(made);
         emit('change', { threads: window.hzComments() });
       } else {
-        const vo = rec ? (await sendVoice(rec.blob, { dur: rec.dur })).voice : null;
-        made = { threadId: uid('c'), resolved: false, archived: false, anchorQuote: quote,
-          anchorPrefix: ctx.prefix, anchorSuffix: ctx.suffix, sectionSlug: keep ? sectionOf(keep) : '', cluster: null,
-          messages: [{ messageId: uid('m'), author: ME, body: text, role: 'user', at: new Date().toISOString(), ...(vo ? { voice: vo } : {}) }] };
-        if (anchorEl) made.anchorEl = anchorEl;
-        threads.push(made);
-        saveLocal();
-        if (vo) { setTimeout(pullAgent, 4000); setTimeout(pullAgent, 10000); }
+        mineNow.put(text);
+        made = mineNow.done();
       }
       sent = true; drafts.delete(key); keepDrafts();
       if (inList && listOpen()) morph([made.threadId], () => { dropDraft(true); buildIndex(); mark(); count(); refreshList(); }, { keep: made.threadId });
       else { if (inList) dropDraft(); else await closeLayer({ force: true, sent: true }); buildIndex(); mark(); count(); refreshList(); }
-
-      const r = placed.get(made.threadId);
-      if (r && HL) { markOn.add(r); setTimeout(() => { if (active !== made.threadId) mark(); }, 700); }
+      flash(made);
     };
     let onTeam = () => {};
     const extras = MODE === 'server' ? teamChip((on) => { teamDraft = on; paintDraft(); onTeam(on); }) : null;
 
-    c = field({ placeholder: W.newPh, label: W.placeholder, submit, initial: drafts.get(key) || '', onSubmit: finish, extras, voice: true, big: true, answers: W.answers,
-      onCall: () => startCall(element ? { quote, key, prefix: '', suffix: '', section: '', keep: null, anchorEl, anchor, el: element } : keep ? placeOf(keep) : null),
-      onCancel: () => (inList ? dropDraft() : closeLayer({ force: true, keep: true })), autofocus: !isPhone() && !quietly });
+    c = field({ placeholder: W.newPh, label: W.placeholder, submit, initial: drafts.get(key) || '', onSubmit: finish, onInput, extras, voice: true, big: true, answers: W.answers,
+      onCall: () => startCall(element ? placeOfEl(element) : keep ? placeOf(keep) : null),
+      onCancel: () => {
+        if (!inList) { closeLayer({ force: true, keep: true }); return; }
+
+        const id = mineNow && mineNow.t ? mineNow.t.threadId : null;
+        if (id) morph([id], () => dropDraft(true), { keep: id }); else dropDraft();
+      }, autofocus: !isPhone() && !quietly });
 
     const beQuiet = (drop) => {
       if (!quietly) return;
@@ -1625,7 +1820,15 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       c.arm();
       ta.addEventListener('focus', () => { if (quiet === q) quiet = null; paintDraft(); }, { once: true });
     };
-    const beforeClose = () => { c.stop(); if (sent) return; const v = c.value().trim(); if (v) drafts.set(key, c.value()); else drafts.delete(key); keepDrafts(); };
+
+    const beforeClose = (o) => {
+      c.stop();
+      if (sent) return null;
+
+      if (mineNow) { const t = mineNow.done(); if (t) { buildIndex(); mark(); count(); refreshList(); if (!o || !o.swap) flash(t); } return t; }
+      const v = c.value().trim(); if (v) drafts.set(key, c.value()); else drafts.delete(key); keepDrafts();
+      return null;
+    };
     if (inList) {
 
       const list = layer;
@@ -1642,7 +1845,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (list.compose === el && el.isConnected) holdRoom(el, true); else ro.disconnect(); }); ro.observe(el); }
       list.compose = el;
 
-      dropDraft = (now) => { beforeClose(); clearDraftMarks(); if (list.keepDraft === dropDraft) list.keepDraft = null; if (list.compose === el) list.compose = null; shrinkToDock(el, now === true && !sent); holdRoom(null, now === true); };
+      dropDraft = (now) => { beforeClose({ swap: now === true }); clearDraftMarks(); if (list.keepDraft === dropDraft) list.keepDraft = null; if (list.compose === el) list.compose = null; shrinkToDock(el, now === true && !sent); holdRoom(null, now === true); };
       list.keepDraft = dropDraft;
       if (list.watch) list.watch(c);
       if (active) deactivate();
@@ -1654,7 +1857,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
       const el = h('div', { class: 'oval shout bf', role: 'dialog', 'aria-label': W.placeholder },
         extras ? h('div', { class: 'meta' }, extras.el) : null, c.el, c.answers);
-      const backdrop = h('div', { class: 'backdrop', onclick: () => closeLayer({ keep: true }) });
+      const backdrop = h('div', { class: 'backdrop', onclick: () => { if (c.value().trim()) { c.ta.blur(); root.classList.add('beside'); } else closeLayer({ keep: true }); } });
       const position = () => {
         const vv = window.visualViewport;
         const bottom = vv ? (innerHeight - (vv.offsetTop + vv.height)) : 0;
@@ -1671,7 +1874,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       let shown = 0;
       const vvMove = () => { position(); if (shown++ < 2) inView(); };
       openLayer({ kind: 'draft', el, backdrop, sheet: true, position, beforeClose,
-        onClose: () => { draftRing(null); if (window.visualViewport) { visualViewport.removeEventListener('resize', vvMove); visualViewport.removeEventListener('scroll', position); } } });
+        onClose: () => { root.classList.remove('beside'); draftRing(null); if (window.visualViewport) { visualViewport.removeEventListener('resize', vvMove); visualViewport.removeEventListener('scroll', position); } } });
       if (window.visualViewport) { visualViewport.addEventListener('resize', vvMove); visualViewport.addEventListener('scroll', position); }
       inView();
       c.focus();
@@ -1690,8 +1893,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   let call = null;
 
   const RATE = 16000, FRAME = 320;
-  const HEARD = 0.04, SPEECH = 0.1, KEEP_MS = 300, SPOKE_MS = 350, QUIET_MS = 5000, SEG_MAX_S = 170;
+  const HEARD = 0.04, SPEECH = 0.1, KEEP_MS = 300, SEG_MAX_S = 170;
   const CUT_BACK = Math.round(1.5 * RATE), PHRASE_MIN_MS = 900, PAUSE_MS = 400, PHRASE_MAX = 8 * RATE, CONT_MS = 750;
+  const HUSH_OFF_S = 300, HIDDEN_OFF_S = 15;
 
   const LIVE = MODE === 'server' ? ((server && server.voiceLive) || null) : attr('live');
   const placeOf = (r) => {
@@ -1705,71 +1909,119 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const block = s0 && s0.closest('[data-c]');
       anchor = block ? block.getAttribute('data-c') : 'page';
     }
-    return { quote, key: strip(quote), prefix: ctx.prefix, suffix: ctx.suffix, section: sectionOf(keep), keep, anchorEl: null, anchor, el: null,
+
+    return { quote, key: strip(quote), same: [strip(quote), ctx.prefix, ctx.suffix].join('\n'), prefix: ctx.prefix, suffix: ctx.suffix, section: sectionOf(keep), keep, anchorEl: null, anchor, el: null,
       ...(MODE === 'server' ? { raw: rawContextOf(keep) } : {}) };
   };
 
-  const landVoice = async (p, blob, dur, said) => {
-    if (p && p.reply) return landReply(p.reply, blob, dur, said);
+  const placeOfEl = (el) => {
+    const path = cssPath(el), block = MODE === 'server' ? el.closest('[data-c]') : null;
+    return { quote: elementQuote(el), key: 'el:' + path, prefix: '', suffix: '', section: '', keep: null, anchorEl: path,
+      anchor: MODE === 'server' ? (block ? block.getAttribute('data-c') : 'page') : null, el };
+  };
+  const sameOf = (p) => (p ? p.same || p.key : '');
+
+  const replyPlace = (t) => ({ reply: t, quote: t.anchorQuote || '', key: 'reply:' + t.threadId, prefix: t.anchorPrefix || '', suffix: t.anchorSuffix || '',
+    section: t.sectionSlug || '', keep: placed.get(t.threadId) || null, anchorEl: null, anchor: t.anchor || null, el: elementOf(t) });
+
+  const landing = new Set();
+  const repaint = () => { if (HL && !kitHidden) { clearMarks(); paintMarks(); } };
+
+  const upload = async (blob, meta) => {
+    for (const ms of [0, 1500, 5000]) {
+      if (ms) await new Promise((ok) => setTimeout(ok, ms));
+      try { return await sendVoice(blob, meta); } catch (e) {  }
+    }
+    return null;
+  };
+
+  const liveWords = new Map();
+  const keepWords = (t, msg, s, said) => {
+    s.msg = msg;
+    said.then((w) => {
+      s.msg = null;
+      if (!w.ok || !msg.voice || msg.voice.state !== 'pending') return;
+      liveWords.delete(msg.messageId);
+      msg.voice.state = w.words ? 'done' : 'empty';
+      if (w.words) msg.body = w.words;
+      if (!w.words && s.spoke < 1500) { remove(t, msg); return; }
+      saveLocal(); refreshList(); refreshCard();
+    });
+  };
+
+  const showWords = (msg, s, said) => {
+    if (!said) return;
+    s.msg = msg;
+    said.then((w) => { s.msg = null; if (w.words) { liveWords.set(msg.messageId, w.words); refreshList(); refreshCard(); } });
+  };
+
+  const onlySound = async (s, said) => { if (!said || s.spoke >= 1500) return false; const w = await said; return w.ok && !w.words; };
+  const landVoice = async (s, blob, dur, said) => {
+    const p = s.place;
     let made;
     if (MODE === 'server') {
-      const got = (await sendVoice(blob, { anchor: p ? p.anchor : 'page', quote: p ? p.quote : null, kind: 'data', team: !!(server && server.teamToggle), dur, prefix: p && p.raw ? p.raw.prefix : '', suffix: p && p.raw ? p.raw.suffix : '' })).comment;
-      [made] = fromServer([got]);
+      if (await onlySound(s, said)) return null;
+      const got = await upload(blob, { anchor: p ? p.anchor : 'page', quote: p ? p.quote : null, kind: 'data', team: !!(server && server.teamToggle), dur, prefix: p && p.raw ? p.raw.prefix : '', suffix: p && p.raw ? p.raw.suffix : '' });
+      if (!got) throw new Error('voice');
+      [made] = fromServer([got.comment]);
       threads.push(made);
+      showWords(made.messages[0], s, said);
       emit('change', { threads: window.hzComments() });
     } else {
-      const vo = (await sendVoice(blob, { dur, soon: !!said })).voice;
-      const msg = { messageId: uid('m'), author: ME, body: '', role: 'user', at: new Date().toISOString(), voice: vo };
+      const got = await upload(blob, { dur, soon: !!said }), words = got ? '' : said ? (await said).words : '';
+      if (!got && !words) throw new Error('voice');
+      const msg = { messageId: uid('m'), author: ME, body: words, role: 'user', at: new Date().toISOString(), ...(got ? { voice: got.voice } : {}) };
       made = { threadId: uid('c'), resolved: false, archived: false, anchorQuote: p ? p.quote : '', anchorPrefix: p ? p.prefix : '',
         anchorSuffix: p ? p.suffix : '', sectionSlug: p ? p.section : '', cluster: null, messages: [msg] };
       if (p && p.anchorEl) made.anchorEl = p.anchorEl;
       threads.push(made);
       saveLocal();
-      if (said) said.then((w) => {
-        if (!w.ok || msg.voice.state !== 'pending') return;
-        msg.voice.state = w.words ? 'done' : 'empty';
-        if (w.words && !msg.body) msg.body = w.words;
-        saveLocal(); refreshList(); refreshCard();
-      });
+      if (got && said) keepWords(made, msg, s, said);
       for (const ms of [4000, 10000, 20000, 95000]) setTimeout(pullAgent, ms);
     }
-    buildIndex(); mark(); count(); refreshList();
-
-    const r = placed.get(made.threadId);
-    if (r && HL) { markOn.add(r); setTimeout(() => { if (active !== made.threadId) mark(); }, 700); }
     return made;
   };
-  const landReply = async (t0, blob, dur, said) => {
+  const landReply = async (t0, s, blob, dur, said) => {
     const t = threads.find((x) => x.threadId === t0.threadId) || t0;
-    let msg;
     if (MODE === 'server') {
-      const got = (await sendVoice(blob, { anchor: t.anchor || 'page', quote: null, kind: t.kind || 'data', team: !!t.team, parent: t.serverId, dur })).comment;
-      msg = { messageId: String(got.id), author: got.who, body: got.text || '', role: got.side === 'agent' ? 'agent' : 'user', side: got.side, at: got.created, team: !!got.team, ...(got.voice ? { voice: got.voice } : {}) };
+      if (await onlySound(s, said)) return t;
+      const got = await upload(blob, { anchor: t.anchor || 'page', quote: null, kind: t.kind || 'data', team: !!t.team, parent: t.serverId, dur });
+      if (!got) throw new Error('voice');
+      const m = got.comment, msg = { messageId: String(m.id), author: m.who, body: m.text || '', role: m.side === 'agent' ? 'agent' : 'user', side: m.side, at: m.created, team: !!m.team, ...(m.voice ? { voice: m.voice } : {}) };
       t.messages.push(msg);
+      showWords(msg, s, said);
       if (t.resolved) t.resolved = false;
       emit('change', { threads: window.hzComments() });
     } else {
-      const vo = (await sendVoice(blob, { dur, soon: !!said })).voice;
-      msg = { messageId: uid('m'), author: ME, body: '', role: 'user', at: new Date().toISOString(), voice: vo };
+      const got = await upload(blob, { dur, soon: !!said }), words = got ? '' : said ? (await said).words : '';
+      if (!got && !words) throw new Error('voice');
+      const msg = { messageId: uid('m'), author: ME, body: words, role: 'user', at: new Date().toISOString(), ...(got ? { voice: got.voice } : {}) };
       t.messages.push(msg);
       if (t.resolved) t.resolved = false;
       saveLocal();
-      if (said) said.then((w) => {
-        if (!w.ok || msg.voice.state !== 'pending') return;
-        msg.voice.state = w.words ? 'done' : 'empty';
-        if (w.words && !msg.body) msg.body = w.words;
-        saveLocal(); refreshList(); refreshCard();
-      });
+      if (got && said) keepWords(t, msg, s, said);
       for (const ms of [4000, 10000, 20000, 95000]) setTimeout(pullAgent, ms);
     }
     markSeen(t);
-    mark(); count(); refreshList(); refreshCard();
-    const r = placed.get(t.threadId);
-    if (r && HL) { markOn.add(r); setTimeout(() => { if (active !== t.threadId) mark(); }, 700); }
+    return t;
+  };
+
+  const land = async (c, s, blob, dur, said) => {
+    const p = s.place, key = sameOf(p), range = p && p.keep, before = c.made.get(key);
+    if (range) { landing.add(range); repaint(); }
+    const job = (async () => {
+      const t = p && p.reply ? p.reply : before ? await before : null;
+      return t && threads.some((x) => x.threadId === t.threadId && !stub(x)) ? landReply(t, s, blob, dur, said) : landVoice(s, blob, dur, said);
+    })().catch(() => { say(W.failed); return null; });
+    c.made.set(key, job);
+    const t = await job;
+    if (range) landing.delete(range);
+    buildIndex(); mark(); count(); refreshList(); refreshCard();
     return t;
   };
 
   const take = (c, input) => {
+    const now = performance.now();
     const out = new Int16Array(Math.ceil(input.length / c.ratio) + 2);
     let k = 0;
     for (let i = 0; i < input.length; i++) {
@@ -1782,8 +2034,11 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       }
     }
     const got = out.subarray(0, k);
-    if (!c.n && got.length) c.el.classList.add('live');
+    if (!c.n && got.length) { c.live = true; c.el.classList.add('live'); }
     c.blocks.push(got); c.n += got.length;
+
+    const zero = now - c.n / RATE * 1000;
+    c.t0 = c.t0 == null ? zero : Math.min(zero, c.t0 + 0.5);
     for (let i = 0; i < got.length; i++) {
       c.fsum += got[i] * got[i]; c.fcnt++;
       if (c.fcnt === FRAME) {
@@ -1861,53 +2116,64 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     }
     return out;
   };
-  const sendPhrase = (c, s, from, to) => {
-    const v = voiced(c, from, to, HEARD);
-    if (v.first < 0 || v.ms < 120) return;
-    const talk = voiced(c, from, to, SPEECH);
-    const first = talk.first >= 0 ? talk.first : v.first;
-    const cont = s.lastVoice != null && (first - s.lastVoice) / RATE * 1000 < CONT_MS;
-    s.lastVoice = talk.last >= 0 ? talk.last : v.last;
-    const part = { text: '', cont };
+  const sendPhrase = (c, s, from, to, quiet) => {
+    const heard = voiced(c, from, to, HEARD), talk = voiced(c, from, to, c.thr), v = talk.ms >= 60 ? talk : quiet ? heard : null;
+    if (!v || heard.ms < 120) return;
+    const cont = s.lastVoice != null && (v.first - s.lastVoice) / RATE * 1000 < CONT_MS;
+    s.lastVoice = v.last;
+    const part = { text: '', cont }, spot = s.spot;
     s.parts.push(part); s.pending++;
-    live(wavOf(samples(c, from, to)), cont).then((t) => { part.text = t; }, () => { s.failed = true; })
-      .finally(() => { s.pending--; if (!s.pending && s.settled) s.settled(); });
+    live(wavOf(samples(c, from, to)), cont).then((t) => {
+      part.text = t;
+      if (t && c.ink) c.ink.heard(spot, t);
+
+      if (s.msg && s.msg.voice && s.msg.voice.state === 'pending') { liveWords.set(s.msg.messageId, spoken(s)); refreshList(); refreshCard(); }
+    }, () => { s.failed = true; }).finally(() => { s.pending--; if (!s.pending && s.settled) s.settled(); });
   };
-  const newSeg = (c, place, from) => {
-    const s = { place, from, at: from, parts: [], pending: 0, failed: false, lastVoice: null, settled: null, spoke: 0, pv: 0, quiet: 0 };
+  const newSeg = (c, spot, from) => {
+    const s = { spot, place: spot ? spot.place : null, from, at: from, parts: [], pending: 0, failed: false, lastVoice: null, settled: null, msg: null, spoke: 0, heard: 0, pv: 0, quiet: 0 };
 
     for (let f = Math.floor(from / FRAME); f < c.fBase + c.lv.length; f++) {
-      const lv = levelAt(c, f);
-      if (lv > SPEECH) { s.spoke += 20; s.pv += 20; s.quiet = 0; } else s.quiet += 20;
+      if (levelAt(c, f) > c.thr) { s.spoke += 20; s.pv += 20; s.quiet = 0; } else s.quiet += 20;
     }
     return s;
   };
 
   const onFrame = (c, f, lv) => {
+
+    c.low = Math.min(c.low, lv);
+    if (f % 25 === 24) { c.lows.push(c.low); c.low = 1; if (c.lows.length > 12) c.lows.shift(); const a = [...c.lows].sort((x, y) => x - y); c.thr = Math.min(0.3, Math.max(SPEECH, a[Math.min(2, a.length - 1)] * 3)); }
+    const loud = lv > c.thr;
+    c.now = loud ? lv : 0;
+    if (loud) c.loudAt = performance.now();
+    if (call === c) c.rule.voice(f * 20, loud);
     const s = c.seg;
     if (!s) return;
-    if (lv > SPEECH) { s.spoke += 20; s.pv += 20; s.quiet = 0; c.spokeAt = performance.now(); } else s.quiet += 20;
+    if (lv > HEARD) s.heard += 20;
+    if (loud) { s.spoke += 20; s.pv += 20; s.quiet = 0; if (c.rule.talking) c.mass += 0.3; } else s.quiet += 20;
     const end = (f + 1) * FRAME;
-    if (end - s.from > SEG_MAX_S * RATE) { const cut = quietest(c, end - 2 * RATE, end); endSeg(c, s, cut); c.seg = newSeg(c, s.place, cut); return; }
+    if (!s.spoke && (!s.place || s.heard < KEEP_MS) && end - s.from > 5 * RATE) { s.from = s.at = end - 3 * RATE; trim(c, s.from); return; }
+    if (end - s.from > SEG_MAX_S * RATE) { const cut = quietest(c, end - 2 * RATE, end); endSeg(c, s, cut); c.seg = newSeg(c, s.spot, cut); trim(c, cut - RATE); return; }
     if (!LIVE) return;
     if (s.pv >= PHRASE_MIN_MS && s.quiet >= PAUSE_MS) {
       const cut = end - Math.round(s.quiet / 2000 * RATE);
       sendPhrase(c, s, s.at, cut); s.at = cut; s.pv = 0;
     } else if (end - s.at >= PHRASE_MAX) {
       const cut = quietest(c, end - 2 * RATE, end);
-      sendPhrase(c, s, s.at, cut); s.at = cut; s.pv = voiced(c, cut, end, SPEECH).ms;
+      sendPhrase(c, s, s.at, cut); s.at = cut; s.pv = voiced(c, cut, end, c.thr).ms;
     }
   };
 
   const endSeg = (c, s, cut) => {
-    if (LIVE) sendPhrase(c, s, s.at, cut);
-    const dur = (cut - s.from) / RATE;
+    const v = voiced(c, s.from, cut, HEARD);
 
-    if (voiced(c, s.from, cut, HEARD).ms < KEEP_MS || dur < 0.4) return;
-    const pcm = samples(c, s.from, cut);
+    if (s.spoke < 100 && (!s.place || v.ms < KEEP_MS)) return;
+    if (LIVE) sendPhrase(c, s, s.at, cut, s.spoke < 100);
+    const to = Math.min(cut, v.last + RATE / 2), dur = (to - s.from) / RATE;
+    if (dur < 0.2) return;
+    const pcm = samples(c, s.from, to);
     const said = LIVE ? new Promise((ok) => { const done = () => ok({ ok: !s.failed, words: spoken(s) }); if (!s.pending) done(); else s.settled = done; }) : null;
-    c.sent = true;
-    landVoice(s.place, wavOf(pcm), dur, said).catch(() => say(W.failed));
+    c.lands.push(land(c, s, wavOf(pcm), dur, said));
   };
   const paintPlace = (p) => {
     clearDraftMarks();
@@ -1915,126 +2181,538 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (p && p.keep && HL) markDraft.add(p.keep);
   };
 
-  const replyTo = (t) => {
-    const list = (t.messages || []).filter((m) => !m.deleted);
-    const other = [...list].reverse().find((m) => !mine(m));
-    return nameOf(other || list[0] || {}) || W.agentName;
+  const PAUSE_NEW = 800, TAIL = 600, HEAD = 1200, STAY = 700, STICK = 500, SURE = 120;
+  const placer = (first, turn) => {
+    const o = { cur: first, next: first, talking: false };
+    let under = null, came = -1e9, start = -1e9, end = -1e9, last = -1e9, from = 0, loud = 0, open = false, any = false;
+    const same = (a, b) => a === b || !!(a && b && a.id === b.id);
+    const go = (p) => { o.cur = o.next = p; open = false; turn(p, start, end); };
+    o.hand = (t, p) => { if (!same(p, under)) { under = p; came = t; } };
+
+    o.take = (p) => { o.cur = o.next = p; open = false; };
+    o.voice = (t, on) => {
+      if (on) {
+        if (t - last > 200) { from = t; loud = 0; }
+        last = t; loud += 20;
+        if (!o.talking && loud >= SURE && t - from <= loud * 2.5) {
+          const fresh = !any || from - end >= PAUSE_NEW;
+          o.talking = true; start = from;
+          if (!any) { any = true; const p = o.next || under; go(p); open = !p || came >= start; }
+          else { open = fresh; if (fresh && !under && !same(o.next, o.cur)) go(o.next); }
+        }
+      } else if (o.talking && t - last >= PAUSE_MS) { o.talking = false; end = last; open = false; }
+      if (o.talking && open) {
+        if (under && !same(under, o.cur) && came >= end - TAIL && came <= start + HEAD && t - came >= STAY) go(under);
+        else if (t > start + HEAD + STAY) open = false;
+      }
+      if (!o.talking && t - last >= PAUSE_NEW && under && came >= end - TAIL && t - came >= STICK) o.next = under;
+    };
+    return o;
   };
-  const paintSay = (c, now) => {
-    const s = c.seg, p = s ? s.place : c.cur;
-    let text = W.callStart, quote = false;
-    if (p) {
-      if (s && s.spoke >= SPOKE_MS && now - c.spokeAt > QUIET_MS) text = W.callNext;
-      else if (p.reply) { text = W.callReply.replace('%s', replyTo(p.reply)); quote = true; }
-      else { text = '«' + p.quote.replace(/\s+/g, ' ').slice(0, 160) + '»'; quote = true; }
-    } else if (s && s.spoke >= SPOKE_MS) text = W.callPage;
-    if (c.place.textContent !== text) { c.place.textContent = text; c.place.classList.toggle('quote', quote); }
-    const words = s ? spoken(s) : '';
-    if (c.said.data !== words) c.said.data = words;
-    c.wait.hidden = !(s && s.pending > 0);
-    c.el.classList.toggle('has-words', !!words);
 
-    c.caret.classList.toggle('blink', now - c.spokeAt > 700 && !reduced());
-  };
-
-  const replyPlace = (t) => ({ reply: t, quote: t.anchorQuote || '', key: 'reply:' + t.threadId, prefix: t.anchorPrefix || '', suffix: t.anchorSuffix || '',
-    section: t.sectionSlug || '', keep: placed.get(t.threadId) || null, anchorEl: null, anchor: t.anchor || null, el: null });
-
-  const callPlace = (r) => { if (call) callAt(placeOf(r)); };
-  const callAt = (p) => {
-    const c = call;
-    if (!c || !p) return;
-    const now = c.seg ? c.seg.place : c.cur;
-    if (now && now.key === p.key) return;
-    c.cur = p;
+  const turnTo = (c, spot, start, end) => {
+    const p = spot ? spot.place || (spot.place = spot.make()) : null;
+    c.spot = spot;
     paintPlace(p);
-
-    if (!coarse()) { const sel = getSelection(); if (sel) sel.removeAllRanges(); }
+    if (spot) spot.hits.push({ at: performance.now(), x: null, a: 2.4 });
     const s = c.seg;
-    if (s) {
-      const cut = Math.max(s.at, quietest(c, c.n - CUT_BACK, c.n));
-      if (voiced(c, s.from, cut, HEARD).ms < KEEP_MS) s.place = p;
-      else { endSeg(c, s, cut); c.seg = newSeg(c, p, cut); trim(c, cut - RATE); }
-    }
-    paintSay(c, performance.now());
+    if (!s) return;
+    const cut = Math.max(s.at, start == null ? quietest(c, c.n - CUT_BACK, c.n) : Math.round((start - Math.min(250, (start - end) / 2)) * RATE / 1000));
+
+    if (voiced(c, s.from, cut, c.thr).ms < 100) { s.spot = spot; s.place = p; s.from = s.at = cut; trim(c, cut - RATE); return; }
+    if (sameOf(s.place) === sameOf(p)) return;
+    endSeg(c, s, cut);
+    c.seg = newSeg(c, spot, cut);
+    trim(c, cut - RATE);
   };
-  const hangUp = (c) => {
+
+  const ids = new WeakMap();
+  let idN = 0;
+  const idOf = (n) => { if (!ids.has(n)) ids.set(n, ++idN); return ids.get(n); };
+  const textAt = (x, y) => {
+    if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); return p && p.offsetNode ? { node: p.offsetNode, off: p.offset } : null; }
+    if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); return r ? { node: r.startContainer, off: r.startOffset } : null; }
+    return null;
+  };
+  const nearTo = (range, x, y) => [...range.getClientRects()].some((b) => b.width > 0 && x >= b.left - 12 && x <= b.right + 12 && y >= b.top - 8 && y <= b.bottom + 8);
+
+  const SHORTS = new Set('гг пп стр рис им ул тыс млн млрд см ср др пр руб коп мин сек кв обл св ст гл напр vs mr mrs ms dr no inc ltd etc fig vol pp'.split(' '));
+  const sentencesOf = (text) => {
+    const out = [], re = /[.!?…]+[»”")\]]*\s+(?=[«“"(\[]?[A-ZА-ЯЁ0-9])|\u2028/g;
+    let from = 0, m;
+    while ((m = re.exec(text))) {
+      const before = text.slice(from, m.index), word = (before.match(/[\p{L}\p{N}]+$/u) || [''])[0];
+      if (m[0][0] === '.' && (SHORTS.has(word.toLowerCase()) || /^\p{L}$/u.test(word) || /^\s*[«“"(\[]?[\dIVX]{0,4}$/.test(before))) continue;
+      out.push([from, m.index + m[0].length]); from = m.index + m[0].length;
+    }
+    out.push([from, text.length]);
+    return out;
+  };
+
+  const flows = (el, shown) => {
+    if (!/^(inline|contents|ruby)/.test(shown)) return false;
+    if ([...el.parentNode.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.data))) return true;
+    return !/^inline-/.test(shown) && !(/^(A|BUTTON|LABEL)$/.test(el.tagName) && el.parentNode.childElementCount > 1);
+  };
+  let runs = { index: null, of: new WeakMap() };
+  const runOf = (node) => {
+    if (!index) buildIndex();
+    if (runs.index !== index) runs = { index, of: new WeakMap() };
+    if (runs.of.has(node)) return runs.of.get(node);
+    let box = node.parentElement;
+    while (box && box !== document.body && box.parentNode && flows(box, getComputedStyle(box).display)) box = box.parentElement;
+    if (!box) return null;
+    const pre = /^(pre|break-spaces)/.test(getComputedStyle(box).whiteSpace), all = [[]];
+    const walk = (el) => {
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) all[all.length - 1].push(n);
+        else if (n.nodeType !== 1 || SKIP.has(n.tagName) || /^(img|svg|video|picture)$/i.test(n.tagName)) continue;
+        else if (n.tagName === 'BR') all[all.length - 1].push(null);
+        else { const shown = getComputedStyle(n).display; if (shown === 'none') continue; if (flows(n, shown)) walk(n); else all.push([]); }
+      }
+    };
+    walk(box);
+    for (const list of all) {
+      const run = { nodes: [], text: '', parts: null };
+      for (const n of list) { if (!n) { run.text += '\n'; continue; } run.nodes.push([n, run.text.length]); run.text += pre ? n.data : n.data.replace(/[\n\r\t]/g, ' '); }
+
+      if (pre) run.text = run.text.replace(/\n/g, '\u2028');
+      else run.text = run.text.replace(/\n(?=\s*[«“"(\[—–•-]?\s*[A-ZА-ЯЁ0-9])/g, /^H[1-6]$/.test(box.tagName) ? ' ' : '\u2028').replace(/\n/g, ' ');
+      run.parts = sentencesOf(run.text);
+      for (const [n] of run.nodes) runs.of.set(n, run);
+    }
+    return runs.of.get(node) || null;
+  };
+  const sentenceAt = (node, off) => {
+    const run = runOf(node);
+    if (!run) return null;
+    const at = run.nodes.find(([n]) => n === node)[1] + off;
+    let [a, b] = [...run.parts].reverse().find(([from]) => from <= at) || run.parts[0];
+    while (a < b && /[\s\u2028]/.test(run.text[a])) a++;
+    while (b > a && /[\s\u2028]/.test(run.text[b - 1])) b--;
+    if (b <= a) return null;
+    const first = [...run.nodes].reverse().find(([, i]) => i <= a), last = [...run.nodes].reverse().find(([, i]) => i < b);
+    if (!first || !last) return null;
+    const r = document.createRange();
+    try { r.setStart(first[0], Math.min(first[0].length, a - first[1])); r.setEnd(last[0], Math.min(last[0].length, b - last[1])); } catch (e) { return null; }
+    return r.toString().trim() ? r : null;
+  };
+  const pictureAt = (x, y) => {
+    const e = document.elementFromPoint(x, y), p = e && e !== host && !e.closest('[data-kkc-skip],[contenteditable=""],[contenteditable="true"]') ? e.closest('img,svg,video,canvas,picture') : null;
+    if (!p || (SCOPE && !scopeEl().contains(p))) return null;
+    const b = p.getBoundingClientRect();
+
+    return b.width < 48 || b.height < 48 || (b.width > innerWidth * 0.95 && b.height > innerHeight * 0.95) ? null : p;
+  };
+  const spotOf = (c, id, o) => { let s = c.spots.get(id); if (!s) { s = { id, hits: [], place: null, make: () => null, range: null, el: null, ...o }; c.spots.set(id, s); } return s; };
+  const threadSpot = (c, t) => { const s = spotOf(c, 't' + t.threadId, { make: () => replyPlace(t), el: elementOf(t) }); s.range = placed.get(t.threadId) || s.range; return s; };
+  const spotAt = (c, x, y) => {
+    const at = textAt(x, y), up = at && at.node.nodeType === 3 ? at.node.parentElement : null;
+    if (up && !skipped(up) && !up.closest('svg') && (!SCOPE || scopeEl().contains(up))) {
+
+      for (const s of [c.rule.cur, c.rule.next]) {
+        if (!s || !s.range) continue;
+        try { if (s.range.isPointInRange(at.node, at.off) && nearTo(s.range, x, y)) return s; } catch (e) {  }
+      }
+      const r = sentenceAt(at.node, at.off);
+      if (r && nearTo(r, x, y)) {
+
+        const t = hit(x, y), q = t ? strip(t.anchorQuote).length : 0;
+        if (t && q <= strip(r.toString()).length * 1.5 + 20) return threadSpot(c, t);
+        return spotOf(c, 's' + idOf(r.startContainer) + ':' + r.startOffset, { range: r, make: () => placeOf(r) });
+      }
+    }
+    const pic = pictureAt(x, y);
+    return pic ? spotOf(c, 'e' + idOf(pic), { el: pic, make: () => placeOfEl(pic) }) : null;
+  };
+
+  const choose = (c, spot) => { if (!spot) return; c.rule.take(spot); if (!c.spot || c.spot.id !== spot.id) turnTo(c, spot, null, null); };
+  const callPlace = (r) => {
+    const c = call, p = c && r ? placeOf(r) : null;
+    if (!p) return;
+    choose(c, spotOf(c, 'q' + sameOf(p), { place: p, range: p.keep }));
+    if (!coarse()) { const sel = getSelection(); if (sel) sel.removeAllRanges(); }
+  };
+
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, attrs, into) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (into) into.append(e); return e; };
+  const F2 = (x) => x.toFixed(2), mixOf = (a, b, k) => a + (b - a) * k;
+
+  const springTo = (o, k, to, dt, w, z) => { const v = 'v' + k; o[v] = (o[v] || 0) + (-2 * z * w * (o[v] || 0) - w * w * (o[k] - to)) * dt; o[k] += o[v] * dt; };
+  const pillOf = (x, y, w, h0, r0) => { const r = Math.max(0, Math.min(r0, w / 2, h0 / 2)), a = `A${F2(r)} ${F2(r)} 0 0 1 `; return `M${F2(x + r)} ${F2(y)}H${F2(x + w - r)}${a}${F2(x + w)} ${F2(y + r)}V${F2(y + h0 - r)}${a}${F2(x + w - r)} ${F2(y + h0)}H${F2(x + r)}${a}${F2(x)} ${F2(y + h0 - r)}V${F2(y + r)}${a}${F2(x + r)} ${F2(y)}Z`; };
+
+  const bitsOf = (spot) => {
+    if (spot.bits && spot.bitsOf === spot.range) return spot.bits;
+    const r = spot.range, top = r.commonAncestorContainer, bits = [];
+    if (top.nodeType === 3) bits.push([top, r.startOffset, r.endOffset]);
+    else {
+      const w = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !SKIP.has(n.parentElement.tagName)) bits.push([n, n === r.startContainer ? r.startOffset : 0, n === r.endContainer ? r.endOffset : n.length]);
+    }
+    spot.bits = bits; spot.bitsOf = r;
+    return bits;
+  };
+  const lineRange = document.createRange();
+  const linesOf = (spot) => {
+    if (!spot) return [];
+    if (spot.el) { const b = spot.el.getBoundingClientRect(); return b.width ? [{ l: b.left - 3, t: b.bottom + 3, r: b.right + 3, b: b.bottom + 5 }] : []; }
+    if (!spot.range) return [];
+    const out = [];
+    for (const [n, a, b] of bitsOf(spot)) {
+      if (!n.isConnected || a >= b) continue;
+      try { lineRange.setStart(n, Math.min(a, n.length)); lineRange.setEnd(n, Math.min(b, n.length)); } catch (e) { continue; }
+      for (const q of lineRange.getClientRects()) {
+        if (q.width < 1 || q.height < 2) continue;
+        const p = out[out.length - 1];
+        if (p && Math.min(p.b, q.bottom) - Math.max(p.t, q.top) > Math.min(p.b - p.t, q.height) * 0.5) { p.l = Math.min(p.l, q.left); p.r = Math.max(p.r, q.right); p.t = Math.min(p.t, q.top); p.b = Math.max(p.b, q.bottom); }
+        else out.push({ l: q.left, t: q.top, r: q.right, b: q.bottom });
+      }
+    }
+    return out;
+  };
+  const makeInk = (c) => {
+    const calm = reduced(), PX = 14, PY = 8, SIZE = 16, LH = 22, HOLD = 0.5;
+    const el = sv('svg', { class: 'ink', 'aria-hidden': 'true' }), defs = sv('defs', {}, el);
+    const goo = sv('filter', { id: 'kkc-goo', filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' }, defs);
+    sv('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: '4.5', result: 'b' }, goo);
+    sv('feColorMatrix', { in: 'b', values: '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9' }, goo);
+    const cut = sv('path', { 'clip-rule': 'evenodd' }, sv('clipPath', { id: 'kkc-out', clipPathUnits: 'userSpaceOnUse' }, defs));
+    const body = sv('g', calm ? {} : { filter: 'url(#kkc-goo)' }, sv('g', { 'clip-path': 'url(#kkc-out)' }, el)), top = sv('g', { class: 'on' }, el);
+    const edge = sv('path', {}, body), ball = sv('circle', { r: 0 }, body), bars = [0, 1, 2].map(() => sv('rect', { width: 3, rx: 1.5 }, top));
+    const said = h('div', { class: 'said', 'aria-hidden': 'true' }), ruler = h('div', { class: 'w ruler' });
+    root.append(el, said, ruler);
+    const o = { x: 0, y: 0, r: 0 }, H = [8, 16, 8];
+    let T = 0, last = performance.now(), raf = 0, level = 0, fly = [], talk = [], quick = 0, away = true, over = false, sig = '', lines = [], gone = false;
+
+    const home = () => { const b = (c.tucked ? listBtn : c.end).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, r: c.tucked ? b.width / 2 : 0 }; };
+
+    const mouth = (spot, x, y) => {
+      let m = null;
+      for (const q of linesOf(spot)) { const px = clamp(x, q.l + 8, Math.max(q.l + 8, q.r - 8)), py = (q.t + q.b) / 2, d = Math.hypot(px - x, py - y); if (!m || d < m.d) m = { x: px, y: py, d }; }
+      if (m && m.y > -40 && m.y < innerHeight + 40) return m;
+      const k = home(); return { x: k.x, y: k.y, d: Math.hypot(k.x - x, k.y - y) };
+    };
+    const launch = (spot, x, y, r, a) => { const m = mouth(spot, x, y); fly.push({ spot, t0: T, words: [], x, y, w: r * 2, h: r * 2, tx: m.x, ty: m.y, D: 0.26 + 0.2 * Math.min(1, m.d / 320), a }); };
+
+    const lay = (list) => {
+      ruler.style.maxWidth = Math.min(236, innerWidth - 60) + 'px'; ruler.textContent = '';
+      const s = list.map((w, i) => { if (i) ruler.append(' '); const e = h('span', { text: w.w }); ruler.append(e); return e; }), b = ruler.getBoundingClientRect();
+      list.forEach((w, i) => { const q = s[i].getBoundingClientRect(); w.x = q.left - b.left; w.y = Math.round((q.top - b.top) / LH) * LH; w.wide = q.width; });
+      return { w: b.width, h: b.height };
+    };
+    const phrases = (dt) => {
+      const u = talk[0];
+      if (!u) return;
+      if (!u.box) {
+        u.box = lay(u.list); const w = u.box.w + PX * 2, h0 = u.box.h + PY * 2;
+        u.ax = clamp(Math.min(o.x - 6, innerWidth - 12 - w), 10, innerWidth); u.ay = o.y + 7 + h0 > innerHeight - 10 ? o.y - 7 - h0 : o.y + 7;
+        Object.assign(u, { x: o.x - o.r, y: o.y - o.r, w: o.r * 2, h: o.r * 2, t0: T, hold: clamp(0.4 + u.list.length * 0.16, 0.9, 2.6), p: sv('path', {}, body) });
+      }
+      const left = u.list.filter((w) => !w.gone);
+      if (left.length) { const x0 = Math.min(...left.map((w) => w.x)), y0 = Math.min(...left.map((w) => w.y)), x1 = Math.max(...left.map((w) => w.x + w.wide)), y1 = Math.max(...left.map((w) => w.y)) + LH; for (const [k, v] of [['x', u.ax + x0], ['y', u.ay + y0], ['w', x1 - x0 + PX * 2], ['h', y1 - y0 + PY * 2]]) springTo(u, k, v, dt, 26, 0.9); }
+      if (u.go == null && T > u.t0 + (talk.length > 1 || over ? 0.5 : u.hold)) { u.go = T; u.gap = Math.min(0.06, 0.5 / u.list.length); u.m = mouth(u.spot, u.x + 20, u.y + u.h / 2); }
+      if (u.go != null) u.list.forEach((w, i) => { if (w.gone || T < u.go + i * u.gap) return; w.gone = true; u.tail = { spot: u.spot, t0: T, words: [w], x: u.ax + PX + w.x + w.wide / 2, y: u.ay + PY + w.y + LH / 2, w: w.wide + 20, h: LH + 8, tx: u.m.x, ty: u.m.y, D: 0.4, wide: w.wide }; fly.push(u.tail); });
+      if (!left.length && u.tail) { const d = u.tail; if (d.done) u.done = true; else if (d.cx != null) { if (!u.end) u.end = [u.x, u.y, u.w, u.h]; const k = clamp((T - d.t0) / 0.13, 0, 1), e = u.end; u.x = mixOf(e[0], d.cx - d.cw / 2, k); u.y = mixOf(e[1], d.cy - d.ch / 2, k); u.w = mixOf(e[2], d.cw, k); u.h = mixOf(e[3], d.ch, k); } }
+      if (u.done) { u.p.remove(); for (const w of u.list) if (w.e) w.e.remove(); talk.shift(); }
+    };
+    const word = (w, x, y, s, a) => { if (!w.e) { w.e = h('div', { class: 'w', text: w.w }); said.append(w.e); } w.e.style.transform = `translate(${F2(x)}px, ${F2(y)}px) scale(${s.toFixed(4)})`; w.e.style.opacity = a.toFixed(3); };
+
+    const step = (dt) => {
+      T += dt;
+      const hand = c.hand, talking = !over && c.rule.talking;
+      level += ((talking ? Math.min(1, c.now * 2.2) : 0) - level) * Math.min(1, dt * 18);
+      if (hand.away !== away) { away = hand.away; if (!away) quick = T; }
+      const mass = c.words ? 0 : c.mass, r = 11 + level * 2.5 + Math.min(13, Math.sqrt(mass) * 2.4), seat = lines.filter((q) => q.b > 0 && q.t < innerHeight);
+      gone = over || !c.live || (away && !((talking || mass || talk.length) && seat.length));
+      let x, y, rest = 0;
+
+      if (gone) { const k = home(); x = k.x; y = k.y; rest = talking && c.live && k.r ? k.r + 1 + level * 7 : 0; }
+      else if (away || (hand.touch && seat.length)) { const q = seat[seat.length - 1]; x = clamp(hand.touch ? hand.x : o.x, q.l + r, Math.max(q.l + r, q.r - r)); y = q.b + r + 1; }
+      else {
+
+        x = Math.min(hand.x + 22, innerWidth - 14 - r); y = hand.y + 26;
+        const at = seat.filter((q) => x + r > q.l - 2 && x - r < q.r + 2);
+        if (at.some((q) => y + r > q.t - 2 && y - r < q.b + 2)) y = Math.max(...at.map((q) => q.b)) + r + 1;
+        if (y > innerHeight - 14 - r) y = hand.y - 24;
+      }
+      if (calm) { o.x = x; o.y = y; o.r = gone ? rest : 11; }
+      else { const w = gone ? 16 : mixOf(13, 32, clamp((T - quick - 0.25) / 0.35, 0, 1)); springTo(o, 'x', x, dt, w, 1); springTo(o, 'y', y, dt, w, 1); springTo(o, 'r', gone ? rest : r, dt, gone && !rest ? 16 : 24, c.words ? 1 : 0.6); }
+      if (c.words || talk.length) phrases(dt);
+
+      if (!c.words && c.mass > 0.5 && !over && !talking && performance.now() - c.loudAt > HOLD * 1000) { launch(c.spot, o.x, o.y, Math.max(11, o.r), Math.min(7, 3 + c.mass / 6)); c.mass = 0; if (o.r > 10) { o.r = 10; o.vr = 0; } }
+      if (c.words) c.mass = 0;
+
+      for (const d of fly) {
+        const k = d.k = calm ? 1 : clamp((T - d.t0) / d.D, 0, 1), g = Math.pow(k, 2.3);
+        d.cx = mixOf(d.x, d.tx, g); d.cy = mixOf(d.y, d.ty, g); d.cw = Math.max(13, d.w * (1 - Math.pow(k, 2.8) * 0.8)); d.ch = Math.max(13, d.h * (1 - Math.pow(k, 1.8) * 0.8));
+        if (k >= 1) { d.done = true; if (d.spot) d.spot.hits.push({ at: performance.now(), x: d.tx, a: d.a || 2.4 }); }
+      }
+      fly = fly.filter((d) => { if (d.done) { if (d.p) d.p.remove(); for (const w of d.words) if (w.e) { w.e.remove(); w.e = null; } } return !d.done; });
+    };
+
+    const draw = () => {
+      const now = performance.now(), spot = c.spot, waves = spot && !calm ? (spot.hits = spot.hits.filter((q) => now - q.at < 1100)) : [];
+      const parts = [o.x, o.y, o.r, level, waves.length ? now : 0, fly.length ? now : 0, talk.length ? now : 0, lines.length, lines[0] ? lines[0].t : 0, lines[0] ? lines[0].l : 0, innerWidth].map((v) => Math.round(v * 20)).join(' ');
+      if (parts === sig) return;
+      sig = parts;
+
+      const wave = (x) => { let w = 0; for (const q of waves) { const a = (now - q.at) / 1000, d = Math.abs(x - (q.x == null ? o.x : q.x)) - a * 420; w += q.a * Math.exp(-(d * d) / 700) * Math.exp(-a * 4.2) * (1 - Math.exp(-a * 60)); } return Math.min(9, w) - 1.1; };
+      const zone = { l: o.x - o.r, t: o.y - o.r, r: o.x + o.r, b: o.y + o.r }, take = (l, t, r, b) => { zone.l = Math.min(zone.l, l); zone.t = Math.min(zone.t, t); zone.r = Math.max(zone.r, r); zone.b = Math.max(zone.b, b); };
+      for (const d of fly) if (d.cx != null) take(d.cx - d.cw / 2, d.cy - d.ch / 2, d.cx + d.cw / 2, d.cy + d.ch / 2);
+      for (const u of talk) if (u.box) take(u.x, u.y, u.x + u.w, u.y + u.h);
+      let path = '';
+      for (const q of lines) {
+
+        const l = waves.length ? q.l : Math.max(q.l, zone.l - 60), r = waves.length ? q.r : Math.min(q.r, zone.r + 60);
+        if (l >= r || (!waves.length && (q.b < zone.t - 60 || q.t > zone.b + 60))) continue;
+        const up = [], dn = [];
+        for (let x = l; ; x = Math.min(r, x + 6)) { const e = wave(x), px = x === q.l ? x - e : x === q.r ? x + e : x; up.push(`${F2(px)} ${F2(q.t - e)}`); dn.push(`${F2(px)} ${F2(q.b + e)}`); if (x >= r) break; }
+        path += 'M' + up.join('L') + 'L' + dn.reverse().join('L') + 'Z';
+        if (waves.length) take(q.l - 10, q.t - 10, q.r + 10, q.b + 10);
+      }
+      edge.setAttribute('d', path);
+      cut.setAttribute('d', `M-20 -20H${innerWidth + 20}V${innerHeight + 20}H-20Z` + lines.map((q) => `M${F2(q.l)} ${F2(q.t)}H${F2(q.r)}V${F2(q.b)}H${F2(q.l)}Z`).join(''));
+      goo.setAttribute('x', F2(zone.l - 24)); goo.setAttribute('y', F2(zone.t - 24)); goo.setAttribute('width', F2(zone.r - zone.l + 48)); goo.setAttribute('height', F2(zone.b - zone.t + 48));
+      ball.setAttribute('cx', F2(o.x)); ball.setAttribute('cy', F2(o.y)); ball.setAttribute('r', F2(Math.max(0, o.r)));
+      for (const u of talk) if (u.box) { u.p.setAttribute('d', pillOf(u.x, u.y, u.w, u.h, 17)); for (const w of u.list) if (!w.gone) { const x = u.ax + PX + w.x, y = u.ay + PY + w.y; word(w, x, y, 1, clamp(Math.min((T - u.t0) / 0.12, (u.x + u.w - (x + w.wide)) / 8, (u.y + u.h - (y + LH)) / 5 + 0.4), 0, 1)); } }
+      for (const d of fly) { if (d.cx == null) continue; if (!d.p) d.p = sv('path', {}, body); d.p.setAttribute('d', pillOf(d.cx - d.cw / 2, d.cy - d.ch / 2, d.cw, d.ch, d.words.length ? 17 : 99)); const s = Math.min(d.ch / d.h, d.cw / d.w); for (const w of d.words) word(w, d.cx - d.wide / 2 * s, d.cy - LH / 2 * s, s, 1 - clamp((d.k - 0.45) / 0.3, 0, 1)); }
+      const big = c.words ? 1 : clamp(o.r / 12, 1, 1.8), on = clamp((o.r - 7) / 3, 0, 1);
+      bars.forEach((e, i) => { const q = Math.max(3, H[i] * bar(i)) * big, w = 3 * big; e.setAttribute('width', F2(w)); e.setAttribute('rx', F2(w / 2)); e.setAttribute('x', F2(o.x - w / 2 + (i - 1) * 5.5 * big)); e.setAttribute('y', F2(o.y - q / 2)); e.setAttribute('height', F2(q)); e.setAttribute('opacity', F2(on)); });
+      if (menu && menu.lvl) menu.lvl.forEach((e, i) => { e.style.height = F2(Math.max(3, H[i] * bar(i))) + 'px'; });
+    };
+
+    const bar = (i) => Math.min(1, 0.2 + level * (0.55 + 0.45 * Math.sin(T * (17 + i * 5) + i * 2)));
+
+    const frame = (now) => {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+      if (!over) c.look(performance.now());
+      lines = linesOf(c.spot);
+      step(dt / 2); step(dt / 2); draw();
+      if (over && !fly.length && !talk.length && o.r < 0.5) { off(); return; }
+      raf = requestAnimationFrame(frame);
+    };
+    const off = () => { cancelAnimationFrame(raf); el.remove(); said.remove(); ruler.remove(); };
+    { const k = home(); o.x = k.x; o.y = k.y; }
+    raf = requestAnimationFrame(frame);
+    return {
+      heard: (spot, text) => { if (!c.words || over) return; const list = text.split(/\s+/).filter(Boolean).map((w) => ({ w })); if (list.length) talk.push({ spot, list }); },
+
+      end: () => { over = true; if (calm) return 0; if (c.mass > 0.5 && c.spot) { const k = home(); launch(c.spot, k.x, k.y, 11, 4); c.mass = 0; return 470; } return fly.length || talk.length ? 470 : 160; },
+      off,
+    };
+  };
+
+  const NEAR = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+  const pref = (k, v) => {
+    try {
+      if (v === undefined) { if (!NEAR) return localStorage.getItem('kkc-' + k) || ''; const m = new RegExp('(?:^|; )kkc-' + k + '=([^;]*)').exec(document.cookie); return m ? decodeURIComponent(m[1]) : ''; }
+      if (NEAR) document.cookie = 'kkc-' + k + '=' + encodeURIComponent(v) + '; path=/; max-age=31536000; samesite=lax'; else localStorage.setItem('kkc-' + k, v);
+    } catch (e) {  }
+    return v;
+  };
+
+  const DEAF = /blackhole|zoomaudio|soundflower|teams audio|loopback audio|background music|aggregate/i;
+  const micLabel = (s) => String(s || '').replace(/^[^-]{4,20} - (?=\S)/, (m) => (/^(default|communications|по умолчанию)/i.test(m) ? '' : m));
+  const micName = (s) => { const l = micLabel(s), m = /^(?:microphone|микрофон) \((.+)\)$/i.exec(l); return (m ? m[1] : l.replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+(microphone|микрофон)$/i, '')).trim() || l; };
+  const micsNow = async () => {
+    try {
+      const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.label), alias = /^(default|communications)$/;
+      const list = all.filter((d) => !alias.test(d.deviceId) && !DEAF.test(d.label)).map((d) => ({ id: d.deviceId, label: d.label, group: d.groupId }));
+
+      const def = all.find((d) => d.deviceId === 'default');
+      list.usual = (def && (list.find((d) => d.label === micLabel(def.label)) || list.find((d) => d.group && d.group === def.groupId))) || null;
+      return list;
+    } catch (e) { return []; }
+  };
+  const isMic = (c, d, list) => (c.mic.id && c.mic.id !== 'default' ? c.mic.id === d.id : c.mic.label === d.label || list.usual === d);
+  const openMic = async (c, id) => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, ...(id ? { deviceId: { exact: id } } : {}) } });
+    if (call !== c) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const old = c.stream, track = stream.getAudioTracks()[0];
+    c.stream = stream; c.mic = { label: micLabel(track && track.label), id: (track && track.getSettings && track.getSettings().deviceId) || '' };
+    if (c.src) c.src.disconnect();
+    c.src = c.ac.createMediaStreamSource(stream); c.src.connect(c.proc);
+    if (old) old.getTracks().forEach((t) => t.stop());
+
+    if (track) track.addEventListener('ended', () => { if (call === c && c.stream === stream) openMic(c, null).catch(() => finish(c)); });
+  };
+
+  const TAP = 'registerProcessor("kkc-tap", class extends AudioWorkletProcessor { constructor() { super(); this.b = new Float32Array(1024); this.k = 0; } process(i) { const x = i[0] && i[0][0]; if (x) for (let j = 0; j < x.length; j++) { this.b[this.k++] = x[j]; if (this.k === 1024) { this.port.postMessage(this.b); this.b = new Float32Array(1024); this.k = 0; } } return true; } });';
+  const tapOf = async (c) => {
+    if (MODE === 'local' && c.ac.audioWorklet && window.AudioWorkletNode && !document.querySelector('meta[http-equiv="Content-Security-Policy" i]')) {
+      try {
+        const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+        await c.ac.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+        const n = new AudioWorkletNode(c.ac, 'kkc-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+        n.port.onmessage = (e) => { if (c.on) take(c, e.data); };
+        return n;
+      } catch (e) {  }
+    }
+    const p = c.ac.createScriptProcessor(2048, 1, 1);
+    p.onaudioprocess = (e) => { if (c.on) take(c, e.inputBuffer.getChannelData(0)); };
+    return p;
+  };
+
+  const voiceMenu = async (c, button) => {
+    if (menu && menu.button === button) { closeMenu(); return; }
+    const mics = await micsNow();
+    if (call !== c) return;
+    openMenu(button, [
+      ...mics.map((d) => ({ label: micName(d.label), one: true, on: () => isMic(c, d, mics), level: true, stay: true,
+        run: async () => { pref('mic', d.label); if (!isMic(c, d, mics)) { try { await openMic(c, d.id); } catch (e) { say(W.voiceDenied); } } } })),
+      mics.length ? { rule: true } : null,
+      { label: W.voiceWords, check: true, on: () => c.words, stay: true, run: () => { c.words = !c.words; pref('words', c.words ? '1' : '0'); } },
+    ].filter(Boolean));
+  };
+
+  const tuck = (c) => {
+    if (c.tucked || call !== c) return;
+    c.tucked = true;
+    const el = c.el, b0 = el.getBoundingClientRect();
+    if (layer && layer.el === el) layer = null;
+    el.inert = true;
+    root.classList.remove('sheeted'); root.classList.add('voicing', 'composing');
+    listBtn.title = W.voiceStop + ' · Esc'; listBtn.setAttribute('aria-label', W.voiceStop);
+    if (root.classList.contains('dock-off')) placeDock();
+    emit('close', { kind: 'call', swap: true, rect: { x: Math.round(b0.left), y: Math.round(b0.top), width: Math.round(b0.width), height: Math.round(b0.height) } });
+    const done = () => { el.remove(); root.classList.remove('composing'); };
+    const inset = insetTo(el), k = c.end.getBoundingClientRect(), b = listBtn.getBoundingClientRect();
+    if (!inset || reduced()) { done(); return; }
+    animate(c.how, [{ opacity: 1 }, { opacity: 0 }], 120);
+    animate(c.end, [{ transform: 'none' }, { transform: `translate(${(b.left + b.width / 2 - k.left - k.width / 2).toFixed(1)}px, ${(b.top + b.height / 2 - k.top - k.height / 2).toFixed(1)}px)`, backgroundColor: 'rgba(0, 0, 0, 0)' }], 300);
+    animate(el, [{ clipPath: 'inset(0px 0px 0px 0px round 28px)' }, { clipPath: inset }], 300).then(done);
+  };
+
+  const hangUp = (c, now) => {
     if (call !== c) return;
     call = null;
-    cancelAnimationFrame(c.raf); clearTimeout(c.mute0);
-    clearDraftMarks(); draftRing(null);
-    const s = c.seg;
-    c.seg = null;
-    if (s) endSeg(c, s, c.n);
-    try { if (c.proc) { c.proc.onaudioprocess = null; c.proc.disconnect(); } } catch (e) {  }
-    if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
-    if (c.ac) c.ac.close().catch(() => {});
+    if (menu && menu.button === c.more) closeMenu();
+    c.more.inert = true;
+    clearTimeout(c.mute0); clearInterval(c.clock);
+    for (const [t, n, f, o] of c.on0) t.removeEventListener(n, f, o);
+    emit('voice', { on: false });
+    const close = () => {
+      if (!c.on) return;
+      c.on = false;
+      const s = c.seg;
+      c.seg = null;
+      if (s) endSeg(c, s, c.n);
+      try { if (c.src) c.src.disconnect(); if (c.proc) { if (c.proc.port) c.proc.port.onmessage = null; else c.proc.onaudioprocess = null; c.proc.disconnect(); } } catch (e) {  }
+      if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
+      if (c.ac) c.ac.close().catch(() => {});
+      c.closed();
+    };
+    if (now) close(); else setTimeout(close, 260);
+  };
+
+  const atRest = (c) => { clearDraftMarks(); draftRing(null); c.more.remove(); root.classList.remove('voicing'); listBtn.title = W.comments; count(); };
+
+  const cutOff = () => {
+    const c = call;
+    if (!c) return;
+    hangUp(c, true); c.ink.off(); atRest(c);
+    if (c.el.isConnected) { if (layer && layer.el === c.el) layer = null; c.el.remove(); root.classList.remove('composing', 'sheeted'); }
+  };
+
+  const finish = async (c) => {
+    if (call !== c) return;
+    hangUp(c);
+    const wait = c.ink.end();
+    if (!c.tucked && !c.leaving && layer && layer.el === c.el) closeLayer({ force: true, keep: true });
+    await Promise.all([c.shut, new Promise((ok) => setTimeout(ok, wait))]);
+    if (call) { c.more.remove(); return; }
+    atRest(c);
+    if (layer || kitHidden || (!c.lands.length && !c.list)) return;
+    openList();
+    const made = (await Promise.all(c.lands)).find((t) => t && threads.some((x) => x.threadId === t.threadId && !stub(x)));
+    if (made && listOpen()) scrollListTo(made);
+    else if (!made && !c.list && listOpen() && !openCount()) closeLayer({ force: true, keep: true });
   };
   const startCall = async (first) => {
     if (call || !voiceOK || !loaded || kitHidden) return;
 
     let ac = null;
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; }
+    const list = listOpen(), phone = isPhone(), tap = coarse();
     hideAsk(); closeMenu();
-    quiet = null;
+    quiet = null; next = null;
     if (layer) await closeLayer({ force: true, keep: true, now: true, instant: true, swap: true });
-    const phone = isPhone();
-    const place = h('div', { class: 'cplace' }, W.callStart);
-    const said = document.createTextNode('');
-    const wait = h('span', { class: 'cwait', text: '…', hidden: true });
-    const caret = h('i', { class: 'ccaret blink', 'aria-hidden': 'true' });
-    const words = h('span', { class: 'cin' });
-    words.append(said, wait, caret);
-    const end = h('button', { class: 'end', type: 'button', 'aria-label': W.hangUp, title: W.hangUp + ' · Esc' }, svg(ICON.phone, { box: '0 0 24 24', fill: true }));
-    const el = h('div', { class: (phone ? 'oval' : 'compose-card corner') + ' shout bf call', role: 'dialog', 'aria-label': W.callName },
-      h('div', { class: 'cbody' }, place, h('div', { class: 'csaid', 'aria-live': 'polite' }, words)), end);
-    const c = { el, place, said, wait, caret, cur: first || null, seg: null, stream: null, ac, proc: null, raf: 0, mute0: 0, spokeAt: -1e9,
-      blocks: [], base: 0, n: 0, lv: [], fBase: 0, ratio: 3, acc: 0, sum: 0, cnt: 0, fsum: 0, fcnt: 0 };
-    call = c;
-    end.addEventListener('mousedown', (e) => e.preventDefault());
-    end.addEventListener('click', () => { if (layer && layer.el === el) closeLayer({ force: true }); });
-    const beforeClose = (opts) => { hangUp(c); if (c.sent && opts) opts.sent = true; };
-    if (phone) {
+    if (!tap) { const sel = getSelection(); if (sel) sel.removeAllRanges(); }
 
+    const how = h('div', { class: 'vhow' }, first ? (tap ? W.voiceGoTap : W.voiceGo) : tap ? W.voiceHowTap : W.voiceHow);
+    const end = h('button', { class: 'end', type: 'button', 'aria-label': W.voiceStop, title: W.voiceStop + ' · Esc' }, svg(ICON.stop, { box: '0 0 12 12', fill: true }));
+    const el = h('div', { class: (phone ? 'oval' : 'compose-card corner') + ' shout bf call', role: 'dialog', 'aria-label': W.voiceName }, how, end);
+    const more = h('button', { class: 'icon', type: 'button', 'aria-label': W.more, title: W.more, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, dots());
+    const c = { el, how, end, more, list, on: true, live: false, tucked: false, words: pref('words') === '1', mic: { label: '', id: '' }, stream: null, ac, src: null, proc: null, seg: null, spot: null, ink: null, rule: null,
+      spots: new Map(), made: new Map(), lands: [], mass: 0, now: 0, loudAt: performance.now(), thr: SPEECH, low: 1, lows: [], t0: null, mute0: 0, clock: 0, on0: [], hand: { x: 0, y: 0, away: true, touch: false }, moved: true, over: null, since: 0,
+      blocks: [], base: 0, n: 0, lv: [], fBase: 0, ratio: 3, acc: 0, sum: 0, cnt: 0, fsum: 0, fcnt: 0 };
+    c.shut = new Promise((ok) => { c.closed = ok; });
+    call = c;
+    const spot = first ? spotOf(c, first.reply ? 't' + first.reply.threadId : 'q' + sameOf(first), { place: first, range: first.keep, el: first.el }) : null;
+    c.rule = placer(spot, (s, start, stop) => turnTo(c, s, start, stop));
+    end.addEventListener('mousedown', (e) => e.preventDefault());
+    end.addEventListener('click', () => finish(c));
+    more.addEventListener('click', (e) => { e.stopPropagation(); voiceMenu(c, more); });
+    dock.insertBefore(more, listBtn);
+    const beforeClose = () => { if (call === c) { c.leaving = true; finish(c); } };
+    if (phone) {
       const position = () => { const vv = window.visualViewport; const bottom = vv ? (innerHeight - (vv.offsetTop + vv.height)) : 0; el.style.setProperty('bottom', Math.max(0, Math.round(bottom)) + 'px'); };
       openLayer({ kind: 'call', el, sheet: true, swap: true, position, beforeClose });
-    } else {
-      openLayer({ kind: 'call', el, position: () => 'above', fromDock: true, swap: true, beforeClose });
-    }
-
+    } else openLayer({ kind: 'call', el, position: () => 'above', fromDock: true, swap: true, beforeClose });
     for (const ch of el.children) animate(ch, [{ opacity: 0 }, { opacity: 1 }], 160).then(() => { if (ch.isConnected) ch.style.removeProperty('opacity'); });
-    if (first) paintPlace(first);
+    if (spot) { c.spot = spot; paintPlace(first); }
+    emit('voice', { on: true });
+    c.ink = makeInk(c);
 
-    paintSay(c, performance.now());
+    const move = (e) => { if (e.pointerType === 'touch') return; c.hand = { x: e.clientX, y: e.clientY, away: inKit(e), touch: false }; c.moved = true; };
+    const out = (e) => { if (!e.relatedTarget && e.pointerType !== 'touch') { c.hand = { ...c.hand, away: true }; c.moved = true; } };
+    const slid = () => { c.moved = true; };
+    c.on0 = [[document, 'pointermove', move, { capture: true, passive: true }], [document, 'pointerdown', move, { capture: true, passive: true }], [document, 'pointerout', out, { capture: true, passive: true }], [document, 'scroll', slid, { capture: true, passive: true }], [window, 'resize', slid, false],
+      [window, 'pagehide', () => hangUp(c, true), false], [window, 'beforeunload', (e) => { if (c.seg && c.seg.spoke > 300) { e.preventDefault(); e.returnValue = ''; } }, false]];
+    for (const [t, n, f, o] of c.on0) t.addEventListener(n, f, o);
+    c.look = (now) => {
+      if (c.moved && !pointerDown) {
+        c.moved = false;
+        const over = c.hand.away || c.hand.touch ? null : spotAt(c, c.hand.x, c.hand.y);
+        if ((over && over.id) !== (c.over && c.over.id)) { c.over = over; c.since = now; if (!c.hand.touch) c.rule.hand(c.t0 == null ? -1e8 : now - c.t0, over); }
+      }
+
+      if (c.live && !c.tucked && ((c.over && now - c.since >= 350) || c.rule.talking || c.hand.touch)) tuck(c);
+    };
+
+    let left = 0;
+    c.clock = setInterval(() => {
+      if (document.hidden) { left = left || performance.now(); if (performance.now() - left > HIDDEN_OFF_S * 1000) finish(c); } else left = 0;
+      if (c.live && performance.now() - c.loudAt > HUSH_OFF_S * 1000) finish(c);
+    }, 1000);
+
     const fail = () => {
       if (call !== c) return;
-      place.textContent = W.voiceDenied;
-      setTimeout(() => { if (call === c && layer && layer.el === el) closeLayer({ force: true }); }, 2400);
+      if (c.tucked) { say(W.voiceDenied); finish(c); return; }
+      how.textContent = W.voiceDenied; el.classList.add('live');
+      setTimeout(() => { if (call === c) finish(c); }, 2400);
     };
     try {
       if (!ac) throw new Error('no sound');
-      c.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      c.ratio = ac.sampleRate / RATE;
+      const want = pref('mic'), known = await micsNow();
+      c.proc = await tapOf(c);
+      if (call !== c) return;
+      const hush = ac.createGain(); hush.gain.value = 0; c.proc.connect(hush); hush.connect(ac.destination);
+      const pick = (all) => (want && all.find((d) => d.label === want)) || null;
+      await openMic(c, (pick(known) || {}).id);
+      if (call !== c) return;
+
+      const all = await micsNow(), mine = pick(all) || (DEAF.test(c.mic.label) ? all[0] : null);
+      if (mine && !isMic(c, mine, all)) await openMic(c, mine.id);
     } catch (e) { fail(); return; }
-    if (call !== c) { c.stream.getTracks().forEach((t) => t.stop()); ac.close().catch(() => {}); return; }
+    if (call !== c) return;
     if (ac.state !== 'running') ac.resume().catch(() => {});
-    c.ratio = ac.sampleRate / RATE;
-    try {
-      c.proc = ac.createScriptProcessor(2048, 1, 1);
-      const silent = ac.createGain(); silent.gain.value = 0;
-      ac.createMediaStreamSource(c.stream).connect(c.proc); c.proc.connect(silent); silent.connect(ac.destination);
-      c.proc.onaudioprocess = (e) => { if (call === c) take(c, e.inputBuffer.getChannelData(0)); };
-    } catch (e) { fail(); return; }
-    c.seg = newSeg(c, c.cur, 0);
+    c.seg = newSeg(c, c.spot, c.base);
 
     if (LIVE) live(wavOf(new Int16Array(RATE / 4)), false).catch(() => {});
 
-    c.mute0 = setTimeout(() => { if (call === c && !c.n) fail(); }, 3000);
-    const draw = () => {
-      if (call !== c) return;
-      paintSay(c, performance.now());
-      c.raf = requestAnimationFrame(draw);
-    };
-    draw();
+    c.mute0 = setTimeout(() => { if (call === c && !c.n) fail(); }, 8000);
   };
 
   const sideOf = (m) => (m.role === 'agent' ? 'agent' : m.side || null);
@@ -2060,8 +2738,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       try { await serverCall(server.remove, m0.messageId); } catch (e) { say(W.failed); return; }
     }
     const { tt, mm } = current(t0, m0);
-    if (tt && first) threads.splice(threads.indexOf(tt), 1);
-    else if (tt && mm) tt.messages.splice(tt.messages.indexOf(mm), 1);
+    if (tt && first) { if (MODE === 'server') threads.splice(threads.indexOf(tt), 1); else threads[threads.indexOf(tt)] = stubOf(tt); }
+    else if (tt && mm) { tt.messages.splice(tt.messages.indexOf(mm), 1); if (MODE !== 'server') tt.gone = [...(tt.gone || []), mm.messageId]; }
     if (MODE === 'server') emit('change', { threads: window.hzComments() }); else saveLocal();
     mark(); count(); refreshList();
     if (first && layer && layer.kind === 'thread') closeLayer({ force: true }); else refreshCard();
@@ -2077,6 +2755,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const items = [];
       if (own && canEdit()) items.push({ label: W.edit, run: () => editIn(t, m, row) });
       if (i === 0 && (t.resolved ? canReopen() : canResolve())) items.push({ label: t.resolved ? W.reopen : W.resolve, run: () => resolve(t) });
+      if (own && m.voice && m.voice.src && m.body) items.push({ label: playing && playing.id === m.messageId ? W.playStop : W.play, kbd: fmtDur(m.voice.dur), run: () => playVoice(m) });
       if (own && canRemove()) items.push({ label: all ? W.delThread : W.del, danger: true, run: () => remove(t, m) });
       openMenu(more, items);
     };
@@ -2086,7 +2765,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   };
   const comments = (t, where, first) => {
     const box = h('div', { class: 'msgs' });
-    const list = t.messages.filter((m) => !m.deleted);
+    const list = t.messages.filter((m) => !m.deleted && !(pen && pen.reply && pen.m === m));
     const flag = t.agent && t.agent.state ? t.agent : null;
     const flagAt = flag && flag.at ? Date.parse(flag.at) : Infinity;
 
@@ -2103,7 +2782,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       prev = { who, ms, team: m.team };
       const own = mine(m) && (canEdit() || canRemove());
       const editable = (row) => {
-        if (!own || !canEdit() || !m.body) return;
+        if (!own || !canEdit() || !m.body || (m.voice && m.voice.state === 'pending')) return;
         const mt = row.querySelector('.mt');
         mt.classList.add('own');
         mt.addEventListener('click', (e) => {
@@ -2118,7 +2797,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       };
       if (cont) {
         const row = h('div', { class: 'msg cont' + (agent ? ' agent' : '') + (own ? ' mine' : ''), 'data-mid': m.messageId },
-          voiceRow(m), h('div', { class: 'mt', text: m.body || '' }));
+          voiceRow(m, own), h('div', { class: 'mt', text: m.body || liveWords.get(m.messageId) || '' }));
         if (own) addMore(t, m, row, row, i, list);
         editable(row);
         box.append(row);
@@ -2132,7 +2811,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       if (MODE === 'server' && m.team && i === 0 && where === 'card') head.append(h('span', { class: 'lock', text: '· ' + W.teamTag }));
       head.append(h('span', { class: 'space' }));
       const row = h('div', { class: 'msg' + (agent ? ' agent' : '') + (own ? ' mine' : ''), 'data-mid': m.messageId },
-        head, voiceRow(m), h('div', { class: 'mt', text: m.body || '' }));
+        head, voiceRow(m, own), h('div', { class: 'mt', text: m.body || liveWords.get(m.messageId) || '' }));
       if (i === 0 && first) head.append(first);
       if (own || (i === 0 && (t.resolved ? canReopen() : canResolve()))) addMore(t, m, row, head, i, list, own);
       editable(row);
@@ -2183,17 +2862,25 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (on && !t.resolved) {
 
       const c = field({ placeholder: W.replyPh, submit: MODE === 'server' ? W.send : W.reply, voice: true, autofocus: false,
-        big: true, answers: W.answers, onCall: () => startCall(replyPlace(t)),
-        initial: replyDrafts.get(t.threadId) || '', onInput: keepReply(t),
+        big: true, onCall: () => startCall(replyPlace(t)),
+        initial: wordsFor(t), onInput: keepReply(t),
         onSubmit: async (text) => { await sendReply(t, text); }, onCancel: () => deactivate() });
-      box.append(h('div', { class: 'reply bf' }, c.answers, c.el));
+      box.append(h('div', { class: 'reply bf' }, c.el));
+      if (inList && !isPhone()) watchFoot(box);
       if (layer && layer.watch) layer.watch(c);
       if (focusNext === t.threadId) { focusNext = null; requestAnimationFrame(() => c.focus()); }
     }
     return box;
   };
-  const replyDrafts = new Map(), openReplies = new Set();
-  const keepReply = (t) => (v) => { if (v.trim()) replyDrafts.set(t.threadId, v); else replyDrafts.delete(t.threadId); };
+  const replyDrafts = new Map(MODE === 'server' ? lsGet('kkc-replies:' + PAGE, []) : []), openReplies = new Set();
+  const keepReplies = debounce(() => lsSet('kkc-replies:' + PAGE, [...replyDrafts].slice(-30)), 300);
+  const replyPen = (t) => (pen && pen.reply && pen.t === t ? pen : penOf(() => newMessage(), t));
+  const wordsFor = (t) => (pen && pen.reply && pen.t === t ? pen.raw : replyDrafts.get(t.threadId) || '');
+  const keepReply = (t) => (v) => {
+    if (MODE !== 'server') { replyPen(t).put(v); return; }
+    if (v.trim()) replyDrafts.set(t.threadId, v); else replyDrafts.delete(t.threadId);
+    keepReplies();
+  };
   const sendReply = async (t, text) => {
     markSeen(t);
     if (MODE === 'server') {
@@ -2202,11 +2889,10 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       if (t.resolved && made.side !== 'agent') t.resolved = false;
       emit('change', { threads: window.hzComments() });
     } else {
-      t.messages.push({ messageId: uid('m'), author: ME, body: text, role: 'user', at: new Date().toISOString() });
       if (t.resolved) t.resolved = false;
-      saveLocal();
+      const p = replyPen(t); p.put(text); p.done();
     }
-    replyDrafts.delete(t.threadId); openReplies.delete(t.threadId);
+    replyDrafts.delete(t.threadId); openReplies.delete(t.threadId); if (MODE === 'server') keepReplies();
     mark(); count();
     const id = t.messages[t.messages.length - 1].messageId;
     refreshList(); refreshCard();
@@ -2242,6 +2928,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     }
     return best;
   };
+  let editing = null;
   const editMessage = (t, m, row, at) => {
     const mt = row.querySelector('.mt');
     if (!mt || row.querySelector('.edit')) return;
@@ -2252,8 +2939,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const save = h('button', { class: 'ret', type: 'button', 'aria-label': W.save, title: W.save + ' · ↵' }, svg(ICON.ret, { box: '0 0 15 12', fill: true }));
     const wrap = h('div', { class: 'edit' }, h('div', { class: 'field inline' }, ta, save));
     const grow = () => { ta.style.setProperty('height', 'auto'); ta.style.setProperty('height', ta.scrollHeight + 'px'); };
-    const done = () => { wrap.remove(); mt.hidden = false; if (art) art.classList.remove('busy'); };
+    const done = () => { if (editing === ed) editing = null; wrap.remove(); mt.hidden = false; if (art) art.classList.remove('busy'); };
     const keep = async () => {
+      if (editing === ed) editing = null;
       const text = ta.value.trim();
       if (!text || text === (m.body || '').trim()) { done(); return; }
       const msg = current(t, m).mm || m;
@@ -2266,6 +2954,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       catch (e) { const now = current(t, msg).mm || msg; now.body = was; if (wasEdited) now.edited = wasEdited; else delete now.edited; say(W.failed); }
       refreshList(); refreshCard(); emit('change', { threads: window.hzComments() });
     };
+    const ed = { t, changed: () => wrap.isConnected && !!ta.value.trim() && ta.value.trim() !== (m.body || '').trim(), keep: () => { editing = null; const msg = current(t, m).mm || m; msg.body = ta.value.trim(); msg.edited = new Date().toISOString(); if (MODE !== 'server') saveLocal(); else serverCall(server.edit, msg.messageId, { text: msg.body }).catch(() => say(W.failed)); } };
+    editing = ed;
     ta.addEventListener('input', grow);
     ta.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing) { e.preventDefault(); keep(); }
@@ -2298,7 +2988,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     say(W.failed);
   };
   const flushDone = () => { for (const id of [...pendingDone.keys()]) sendDone(id, true); };
-  const onLeave = () => { if (document.visibilityState === 'hidden') flushDone(); };
+  const onLeave = () => { if (document.visibilityState === 'hidden') { flushDone(); flushPen(); } };
   const resolve = async (t) => {
     markSeen(t);
     if (toastAbout === t.threadId) dropToast(true);
@@ -2328,7 +3018,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       el.style.setProperty('overflow', 'hidden');
       await animate(el, [{ opacity: 1, height: ht + 'px' }, { opacity: 0, height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px' }], 200);
     }
-    if (active === t.threadId) { active = null; if (listOpen()) layer.el.classList.remove('has-active'); }
+    if (active === t.threadId) { if (pen && pen.reply && pen.t === t) pen.done(); active = null; if (listOpen()) layer.el.classList.remove('has-active'); }
     mark(); count(); refreshList();
     if (layer && layer.kind === 'thread' && layer.id === t.threadId) closeLayer({ force: true });
   };
@@ -2348,6 +3038,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
   const agentDone = (t) => !t.resolved && !!(t.agent && t.agent.state === 'done');
   const openThread = (t) => {
+    if (call) { choose(call, threadSpot(call, t)); return; }
     closeMenu(); hideAsk();
     if (layer && layer.kind === 'thread' && layer.id === t.threadId) return;
     if (layer && layer.kind !== 'list') closeLayer({ force: true, keep: true, swap: true });
@@ -2360,8 +3051,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const replyField = () => {
 
       const c = field({ placeholder: W.replyPh, submit: MODE === 'server' ? W.send : W.reply, voice: true, autofocus: !isPhone(), quiet: true,
-        big: true, answers: W.answers, onCall: () => startCall(replyPlace(t)),
-        initial: replyDrafts.get(t.threadId) || '', onInput: keepReply(t),
+        big: true, onCall: () => startCall(replyPlace(t)),
+        initial: wordsFor(t), onInput: keepReply(t),
         onSubmit: async (text) => { await sendReply(t, text); if (layer && layer.kind === 'thread') layer.sent = true; }, onCancel: () => closeLayer({ keep: true }) });
       watched = c;
       return c;
@@ -2371,7 +3062,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const c = replyField();
       const body = h('div', { class: 'body' }, renderThread(t, 'sheet'));
       body.style.setProperty('padding-bottom', '8px');
-      const el = h('div', { class: 'sheet shout', role: 'dialog', 'aria-label': W.comments }, grabber(), body, h('div', { class: 'foot bf' }, c.answers, c.el));
+      const el = h('div', { class: 'sheet shout', role: 'dialog', 'aria-label': W.comments }, grabber(), body, h('div', { class: 'foot bf' }, c.el));
       const backdrop = h('div', { class: 'backdrop', onclick: () => closeLayer({ keep: true }) });
       openLayer({ kind: 'thread', id: t.threadId, el, backdrop, sheet: true, watch: (x) => { watched = x; },
         beforeClose: () => { if (watched) watched.stop(); } });
@@ -2380,7 +3071,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     }
     const c = replyField();
     const el = h('div', { class: 'card shout corner', role: 'dialog', 'aria-label': W.comments },
-      h('div', { class: 'scroll' }, renderThread(t, 'card')), h('div', { class: 'foot bf' }, c.answers, c.el));
+      h('div', { class: 'scroll' }, renderThread(t, 'card')), h('div', { class: 'foot bf' }, c.el));
     const thing = range ? null : (elementOf(t) || (MODE === 'server' ? blockOf(t) : null));
 
     const position = () => (thing || range ? 'above' : 'above');
@@ -2461,10 +3152,12 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     let sent = false;
     const drop = (now) => {
       if (c) c.stop();
+      if (!sent && mineNow && mineNow.done()) { mark(); count(); refreshList(); }
       if (list.keepDraft === drop) list.keepDraft = null;
       if (corner) { if (list.compose === el) list.compose = null; if (el) shrinkToDock(el, now === true && !sent); holdRoom(null, now === true); return; }
       if (el) el.remove(); panel.classList.remove('end-draft'); tweenDim();
     };
+    const mineNow = MODE === 'server' ? null : penOf(() => ({ threadId: uid('c'), resolved: false, archived: false, anchorQuote: '', anchorPrefix: '', anchorSuffix: '', sectionSlug: '', cluster: null, messages: [newMessage()] }));
     const landPage = async (text, extra, rec) => {
         let made;
         if (MODE === 'server') {
@@ -2472,11 +3165,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
             : await post({ page: server.page, anchor: 'page', quote: null, text, kind: extra.kind || 'data', team: !!extra.team, parent: null });
           [made] = fromServer([got]); threads.push(made); emit('change', { threads: window.hzComments() });
         } else {
-          const vo = rec ? (await sendVoice(rec.blob, { dur: rec.dur })).voice : null;
-          made = { threadId: uid('c'), resolved: false, archived: false, anchorQuote: '', anchorPrefix: '', anchorSuffix: '', sectionSlug: '', cluster: null,
-            messages: [{ messageId: uid('m'), author: ME, body: text, role: 'user', at: new Date().toISOString(), ...(vo ? { voice: vo } : {}) }] };
-          threads.push(made); saveLocal();
-          if (vo) { setTimeout(pullAgent, 4000); setTimeout(pullAgent, 10000); }
+          mineNow.put(text); made = mineNow.done();
         }
         sent = true;
         if (corner && listOpen()) { morph([made.threadId], () => { drop(true); mark(); count(); refreshList(); }, { keep: made.threadId }); return; }
@@ -2485,9 +3174,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
         setActive(made.threadId); scrollListTo(made);
     };
     c = field({ placeholder: W.newPh, label: W.placeholder, submit: MODE === 'server' ? W.send : W.save, voice: true, extras, autofocus: false, big: corner, answers: corner ? W.answers : null,
-      onSubmit: (text, extra) => landPage(text, extra),
+      onSubmit: (text, extra) => landPage(text, extra), onInput: (v) => { if (mineNow) mineNow.put(v); },
       onCall: corner ? () => startCall(null) : null,
-      onCancel: () => drop() });
+      onCancel: () => { const id = mineNow && mineNow.t ? mineNow.t.threadId : null; if (id && corner) morph([id], () => drop(true), { keep: id }); else drop(); } });
     const meta = h('div', { class: 'meta' }, h('span', { class: 'me', text: ME || W.you }), extras ? extras.el : null);
     if (corner) {
       const swap = root.classList.contains('composing');
@@ -2562,6 +3251,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   let roomFor = 0;
   const lineOf = (body) => body.clientHeight - ROW - roomFor - 2 * EDGE;
 
+  const HIDE = 30;
   const pileBot = (t, slot) => (t <= 0 ? t * slot : t <= 1 ? EDGE * (1 - Math.pow(1 - t, slot / EDGE)) : t <= 2 ? EDGE * t : 2 * EDGE);
   const pose = (t, g) => {
     const c = Math.max(0, Math.min(3, t)), sx = 1 - 0.06 * c;
@@ -2569,26 +3259,33 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     let cut = -4;
     if (g.front) {
       const top = pileBot(c, g.slot) - g.vh, uf = t * g.slot - g.dBot;
-      const ftop = (g.front.stack ? pileBot(Math.min(3, uf / g.front.slot), g.front.slot) : uf) - g.front.vh;
-      cut = Math.max(-4, (ftop - top) / g.bs);
+
+      const foot = Math.max(g.front.stack ? pileBot(Math.min(3, uf / g.front.slot), g.front.slot) : uf, g.dOpen != null ? t * g.slot - g.dOpen : -Infinity);
+      cut = Math.max(-4, (foot - HIDE - top) / g.bs);
     }
     return { tf: `translate(${X.toFixed(2)}px, ${Y.toFixed(2)}px) scale(${(g.bs * sx).toFixed(4)}, ${g.bs.toFixed(4)})`, cut, tint: Math.min(1, c) };
   };
 
   const geoOf = (el, i, kids, hs) => {
     const bs = 1 - tune.back / 100, w = el.offsetWidth || 1, h = hs[i], vh = h * bs;
-    const g = { w, h, bs, vh, slot: vh + tune.gap, x0: (1 - bs) * w - tune.shift, front: null, dBot: 0 };
+    const g = { w, h, bs, vh, slot: vh + tune.gap, x0: (1 - bs) * w - tune.shift, front: null, dBot: 0, dOpen: null };
     const f = kids[i - 1];
     if (f && f.classList.contains('thread')) {
       const fvh = hs[i - 1] * (f.kkcSc || 1);
       g.front = { vh: fvh, slot: fvh + tune.gap, stack: !f.classList.contains('on') && !f.classList.contains('folding') };
       g.dBot = (el.offsetTop + vh) - (f.offsetTop + fvh);
     }
+    for (let j = i - 1; j >= 0; j--) {
+      const o = kids[j];
+      if (!o.classList.contains('on') && !o.classList.contains('folding')) continue;
+      const d = (el.offsetTop + vh) - (o.offsetTop + hs[j] * (o.kkcSc || 1));
+      g.dOpen = g.dOpen == null ? d : Math.min(g.dOpen, d);
+    }
     return g;
   };
 
   const pileVars = (el, g) => {
-    const sig = [g.w, g.h, g.bs, g.slot, g.x0, g.dBot, g.front ? g.front.vh : -1, g.front ? +g.front.stack : -1].map((v) => v.toFixed(2)).join(',');
+    const sig = [g.w, g.h, g.bs, g.slot, g.x0, g.dBot, g.front ? g.front.vh : -1, g.front ? +g.front.stack : -1, g.dOpen == null ? -1 : g.dOpen].map((v) => v.toFixed(2)).join(',');
     if (el.kkcPileSig === sig) return;
     el.kkcPileSig = sig;
     const v = {};
@@ -2644,7 +3341,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const o = el.classList.contains('thread') ? openOf(el) : 0, sc = el.classList.contains('thread') ? 1 - tune.back / 100 * (1 - o) : 1;
       el.kkcSc = sc;
 
-      const air = tune.air * o, mb = -(hs[i] * (1 - sc)) + air;
+      const air = tune.air * o, mb = -(hs[i] * (1 - sc)) + air - (el.kkcLag || 0);
       if (Math.abs(mb - (el.kkcMb || 0)) > 0.01) {
         if (Math.abs(mb) > 0.01) el.style.setProperty('margin-bottom', mb.toFixed(2) + 'px'); else el.style.removeProperty('margin-bottom');
         el.kkcMb = mb;
@@ -2659,7 +3356,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const scrolls = body.scrollHeight - extra > body.clientHeight + 1;
     body.classList.toggle('scrolls', scrolls);
     const line = lineOf(body);
-    if (!morphing) {
+    if (!morphing && !body.kkcRise) {
       let want = 0;
       if (scrolls) {
         let last = null;
@@ -2760,6 +3457,42 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     }
   };
 
+  const rise = (box, d, ms) => {
+    const body = box && box.parentNode;
+    if (!body || !body.classList || !body.classList.contains('body') || isPhone() || Math.abs(d) < 0.5) return;
+    const foot = box.querySelector(':scope > .reply'), from = (box.kkcLag || 0) + d, run = body.kkcRise = (body.kkcRise || 0) + 1;
+    if (body.classList.contains('scrolls')) body.kkcAim = (body.kkcAim != null ? body.kkcAim : body.scrollTop) + d;
+    const put = (lag) => {
+      box.kkcLag = lag;
+      if (foot) { if (Math.abs(lag) > 0.01) foot.style.setProperty('transform', 'translateY(' + (-lag).toFixed(2) + 'px)'); else foot.style.removeProperty('transform'); }
+      restack(body);
+      if (body.kkcAim != null) { body.scrollTop = body.kkcAim - lag; body.kkcExpect = body.scrollTop; restack(body); }
+    };
+    const end = () => { put(0); body.kkcRise = 0; body.kkcAim = null; restack(body); settle(body); };
+    if (reduced()) { end(); return; }
+    put(from);
+    const t0 = performance.now();
+    const tick = () => {
+      if (body.kkcRise !== run || !body.isConnected || !box.isConnected) return;
+      if (morphing) { box.kkcLag = 0; if (foot && !foot.kkcY) foot.style.removeProperty('transform'); body.kkcRise = 0; body.kkcAim = null; return; }
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      if (k < 1) { put(from * (1 - curve(k))); requestAnimationFrame(tick); } else end();
+    };
+    requestAnimationFrame(tick);
+  };
+
+  const watchFoot = (box) => {
+    if (!window.ResizeObserver) return;
+    let h0 = null;
+    const ro = new ResizeObserver(() => {
+      if (!box.isConnected) { if (h0 !== null) ro.disconnect(); return; }
+      const h1 = box.offsetHeight, d = h0 === null ? 0 : h1 - h0;
+      h0 = h1;
+      if (!morphing && Math.abs(d) >= 0.5) rise(box, d, 160);
+    });
+    ro.observe(box);
+  };
+
   const paintShade = (body) => {
     const panel = body.parentNode;
     if (!panel || !panel.classList || !panel.classList.contains('panel')) return;
@@ -2818,6 +3551,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const k = keep || body.querySelector(':scope > .on');
     const bottomOf = (el) => el.offsetTop + el.offsetHeight * (el.kkcSc || 1);
     const whole = (t) => !k || (k.offsetTop - t >= 11.5 && bottomOf(k) - t <= line + eps);
+
+    if (k && bottomOf(k) - k.offsetTop > line - 11.5 + eps) return Math.max(0, Math.min(max, bottomOf(k) - line));
     let best = null, bestWhole = null;
     for (const el of kidsOf(body)) {
       const c = bottomOf(el) - line;
@@ -2866,7 +3601,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     return items;
   };
   const openList = () => {
-    closeMenu(); hideAsk();
+    cutOff(); closeMenu(); hideAsk();
     if (layer) closeLayer({ force: true, keep: true, swap: true });
     roomFor = 0; roomTick++;
     buildIndex(); mark();
@@ -2893,17 +3628,22 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       onClose: () => { headGo = null; seenList = null; hovered = null; markSeen(null); count(); if (inDock) { more.remove(); turnDock(false); } if (listMore === more) listMore = null; } });
     paintGo();
     if (phone) listBtn.setAttribute('aria-expanded', 'true');
-    restack(el.querySelector('.body'));
+
+    const col = el.querySelector('.body');
+    restack(col);
+    if (!phone) { col.scrollTop = 0; col.kkcExpect = 0; restack(col); }
     el.focus({ preventScroll: true });
   };
   const refreshList = () => {
     count();
     if (!listOpen()) return;
     const old = layer.el.querySelector('.body');
-    const top = old ? old.scrollTop : 0, room = old ? old.style.paddingTop : '';
+    const top = old ? (old.kkcAim != null ? old.kkcAim : old.scrollTop) : 0, room = old ? old.style.paddingTop : '';
+    const onNow = old && old.querySelector(':scope > .on'), was = { h: onNow ? onNow.offsetHeight : 0 };
 
     const a = shadow.activeElement;
     const typing = a && a.tagName === 'TEXTAREA' && a.closest('.reply') && a.closest('.thread') ? a.closest('.thread').dataset.id : null;
+    const caret = typing ? [a.selectionStart, a.selectionEnd] : null;
     const hovered = old ? old.querySelector(':scope > .thread.in-list:hover') : null;
     const fresh = listBody();
     if (old) old.replaceWith(fresh); else layer.el.append(fresh);
@@ -2911,13 +3651,16 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (still) { still.style.setProperty('--kkc-hov', '1'); setTimeout(() => still.style.removeProperty('--kkc-hov'), 400); }
     if (typing) {
       const ta = fresh.querySelector('[data-id="' + CSS.escape(typing) + '"] .reply textarea');
-      if (ta) { ta.focus({ preventScroll: true }); const n = ta.value.length; try { ta.setSelectionRange(n, n); } catch (e) {  } }
+      if (ta) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(caret[0], caret[1]); } catch (e) {  } }
     }
     if (room) fresh.style.setProperty('padding-top', room);
     restack(fresh);
     fresh.scrollTop = top;
     restack(fresh);
-    if (!morphing) settle(fresh);
+    const on0 = old && old.querySelector(':scope > .on'), on1 = fresh.querySelector(':scope > .on');
+    const grown = on0 && on1 && on0.dataset.id === on1.dataset.id && was.h ? on1.offsetHeight - was.h : 0;
+    if (!morphing && !isPhone() && Math.abs(grown) >= 0.5) rise(on1, grown, 240);
+    else if (!morphing) settle(fresh);
     const n = layer.el.querySelector('.head .n'); if (n) n.textContent = openCount() ? String(openCount()) : '';
     const cp = layer.el.querySelector('.head .icon.copy'); if (cp) cp.hidden = !threads.some(visible);
     if (listMore) listMore.hidden = !listMenuItems().length;
@@ -2958,12 +3701,14 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const r = usable(getSelection());
       if (!r || !rectsOf(r).length) return;
       if (quiet && quiet.key === strip(tidy(r.toString()).slice(0, 2000))) return;
+
+      if (written()) { next = r.cloneRange(); return; }
       if (layer && layer.kind === 'draft' && !quiet) return;
       if (layer && layer.kind === 'list' && layer.keepDraft && !quiet) return;
       startDraft(r, null, { quiet: true });
       return;
     }
-    if (layer && layer.kind !== 'list') return;
+    if (layer && layer.kind !== 'list' && !(layer.kind === 'draft' && written())) return;
     const r = usable(getSelection());
     if (!r) { hideAsk(); return; }
     const rects = rectsOf(r);
@@ -2988,7 +3733,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const onSelection = () => {
     if (pointerDown && !coarse()) return;
     const sel = getSelection();
-    if (!sel || sel.isCollapsed) { hideAsk(); if (quiet && quiet.empty()) { const q = quiet; quiet = null; q.drop(); } return; }
+    if (!sel || sel.isCollapsed) { next = null; hideAsk(); if (quiet && quiet.empty()) { const q = quiet; quiet = null; q.drop(); } return; }
     (coarse() ? askSlow : askSoon)();
   };
   const onKeyUp = (e) => { if (e.shiftKey || e.key === 'Shift') askSoon(); };
@@ -3002,12 +3747,23 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const onKeyDown = (e) => {
     if (e.key === '\\' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing()) { e.preventDefault(); setHidden(!kitHidden, true); return; }
 
-    if (quiet && !typing() && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing && e.key.length === 1 && e.key.trim()) {
-      e.preventDefault(); quiet.type(e.key); return;
+    if (quiet && !typing() && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing && e.key.length === 1) {
+
+      e.preventDefault(); if (e.key.trim()) quiet.type(e.key); else quiet.focus(); return;
+    }
+    const w = e.key.length === 1 && e.key.trim() && !typing() && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing ? written() : null;
+    if (w) {
+      e.preventDefault();
+      if (!next) { w.type(e.key); return; }
+      const r = next; next = null;
+      startDraft(r, null, { quiet: true });
+      if (quiet) quiet.type(e.key);
+      return;
     }
     if (e.key === 'Escape' && quiet && !typing()) { const q = quiet; quiet = null; q.drop(); return; }
     if (e.key === 'Escape') {
       if (menu) { closeMenu(); return; }
+      if (call) { e.preventDefault(); finish(call); return; }
       if (ask) { hideAsk(); return; }
 
       const a = shadow.activeElement;
@@ -3019,7 +3775,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if ((e.metaKey || e.ctrlKey) && e.altKey && (e.key === 'm' || e.key === 'M' || e.code === 'KeyM')) {
       if (quiet) { e.preventDefault(); quiet.focus(); return; }
       const r = usable(getSelection());
-      if (r) { e.preventDefault(); startDraft(r); }
+      if (r) { e.preventDefault(); if (call) callPlace(r); else startDraft(r); }
     }
   };
   const onFullscreen = () => setHidden(!!document.fullscreenElement);
@@ -3030,7 +3786,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const target = e.target.nodeType === 1 ? e.target : e.target.parentElement;
       if (target && target !== document.body && target !== document.documentElement && (!SCOPE || scopeEl().contains(target))) {
         e.preventDefault(); e.stopPropagation();
-        startDraft(null, target.closest('img,svg,video,canvas,picture,figure') || target);
+        const thing = target.closest('img,svg,video,canvas,picture,figure') || target;
+        if (call) choose(call, spotOf(call, 'e' + idOf(thing), { el: thing, make: () => placeOfEl(thing) })); else startDraft(null, thing);
         return;
       }
     }
@@ -3041,9 +3798,15 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const interactive = target && target.closest('a[href],button,input,select,textarea,label,summary,[role="button"],[role="link"],[onclick],[contenteditable=""],[contenteditable="true"]');
     const t = interactive ? null : hit(e.clientX, e.clientY);
 
-    if (call) { if (t) callAt(replyPlace(t)); return; }
+    if (call) {
+      const c = call;
+      if (e.pointerType === 'touch' || coarse()) c.hand = { x: e.clientX, y: e.clientY, away: false, touch: true };
+      if (!interactive) choose(c, t ? threadSpot(c, t) : spotAt(c, e.clientX, e.clientY));
+      return;
+    }
     if (t) { openThread(t); return; }
 
+    if (written() || (editing && editing.changed())) return;
     if (layer && layer.kind !== 'list') closeLayer({ keep: true });
     else if (layer && layer.kind === 'list' && isPhone()) closeLayer({ keep: true });
     else if (layer && layer.kind === 'list' && !interactive && e.detail <= 1) {
@@ -3051,7 +3814,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const l = layer;
       setTimeout(() => {
         const sl = getSelection();
-        if (layer !== l || (sl && !sl.isCollapsed)) return;
+        if (layer !== l || (sl && !sl.isCollapsed) || written() || (editing && editing.changed())) return;
         if (active) deactivate(); else closeLayer({ keep: true });
       }, 260);
     }
@@ -3098,36 +3861,52 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     [document, 'pointerdown', onPointerDown, true], [document, 'pointerup', onPointerUp, true], [document, 'selectionchange', onSelection, false],
     [document, 'keyup', onKeyUp, true], [document, 'keydown', onKeyDown, true], [document, 'fullscreenchange', onFullscreen, false],
     [document, 'click', onClick, true], [document, 'mousemove', onMove, { passive: true }], [document, 'scroll', follow, { capture: true, passive: true }],
-    [window, 'resize', onResize, false], [window, 'pagehide', flushDone, false], [document, 'visibilitychange', onLeave, false],
+    [window, 'resize', onResize, false], [window, 'pagehide', flushDone, false], [document, 'visibilitychange', onLeave, false], [window, 'blur', flushPen, false],
   ];
   for (const [t, n, f, o] of L) t.addEventListener(n, f, o);
 
   root.append(dock);
   count();
   const timers = [];
-  const pullAgent = async () => {
+  const pullAgent = async (now) => {
 
-    if (MODE !== 'local' || !HAS_STORE || document.hidden || !loaded) return;
+    if (MODE !== 'local' || !HAS_STORE || (document.hidden && now !== true) || !loaded) return;
     let file = null;
     try { const r = await fetch(STORE + statePath(), { cache: 'no-store', credentials: STORE ? 'omit' : 'same-origin' }); if (r.ok) file = await r.json(); } catch (e) { return; }
     if (!file || !Array.isArray(file.threads)) return;
     const byId = new Map(threads.map((t) => [t.threadId, t]));
     const fresh = [];
-    let changed = false;
+    let changed = false, lost = false;
+
+    const there = new Map(file.threads.map((t) => [t && t.threadId, t]));
+    for (const t of threads) {
+      const ft = there.get(t.threadId);
+      if (pen && pen.t === t && !pen.reply && !pen.saved) continue;
+      if (!ft) { if (made.has(t.threadId)) lost = true; continue; }
+      const has = new Set((ft.messages || []).map((m) => m && m.messageId));
+      if (!stub(ft) && t.messages.some((m) => made.has(m.messageId) && !has.has(m.messageId) && !(ft.gone || []).includes(m.messageId) && !(pen && pen.m === m && !pen.saved))) lost = true;
+    }
+    if (lost) postState(stateBody()).catch(() => {});
     for (const ft of file.threads) {
       const t = byId.get(ft && ft.threadId);
-      if (!t) continue;
-      const have = new Set(t.messages.map((m) => m.messageId));
-      for (const m of ft.messages || []) if (m && m.role === 'agent' && !have.has(m.messageId)) { t.messages.push(m); fresh.push(m.messageId); changed = true; }
+      if (!t) { if (ft && ft.threadId && Array.isArray(ft.messages) && !had.has(ft.threadId)) { threads.push(ft); changed = true; } continue; }
+
+      if (stub(ft)) { if (!stub(t) && !(pen && pen.t === t)) { threads[threads.indexOf(t)] = ft; changed = true; } continue; }
+      const cut = (ft.gone || []).filter((id) => !(t.gone || []).includes(id));
+      if (cut.length) { t.gone = [...(t.gone || []), ...cut]; t.messages = t.messages.filter((m) => !cut.includes(m.messageId)); changed = true; }
+      const have = new Set([...t.messages.map((m) => m.messageId), ...(t.gone || [])]);
+      for (const m of ft.messages || []) if (m && m.messageId && !have.has(m.messageId) && (m.role === 'agent' || !had.has(m.messageId))) { t.messages.push(m); fresh.push(m.messageId); changed = true; }
       for (const m of ft.messages || []) {
         const v = m && m.voice, mine = v && t.messages.find((x) => x.messageId === m.messageId);
-        if (mine && mine.voice && mine.voice.state !== v.state) { mine.voice.state = v.state; if (m.body && !mine.body) mine.body = m.body; changed = true; }
+        if (mine && mine.voice && mine.voice.state !== v.state && /^(pending|uploading)$/.test(mine.voice.state)) { mine.voice.state = v.state; if (m.body && !mine.body) mine.body = m.body; liveWords.delete(m.messageId); changed = true; }
       }
       if (ft.agent && (!t.agent || String(ft.agent.at || '') > String(t.agent.at || ''))) { t.agent = ft.agent; changed = true; }
     }
     if (!changed) return;
     for (const t of threads) t.messages.sort((a, b) => msOf(a) - msOf(b));
+    noteHad();
     lsSet(LS_KEY, threads);
+    if (!index) buildIndex();
     mark(); count(); refreshList(); refreshCard();
     for (const id of fresh) {
       const el = layer && layer.el.querySelector('[data-mid="' + CSS.escape(id) + '"]');
@@ -3137,7 +3916,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   };
   const ready = load().then(() => {
     if (kitHidden) setHidden(true);
-    if (MODE === 'local' && HAS_STORE) { timers.push(setInterval(pullAgent, 15000)); document.addEventListener('visibilitychange', pullAgent); }
+    if (MODE === 'local' && HAS_STORE) { timers.push(setInterval(pullAgent, 15000)); for (const ms of [300, 900, 1350]) timers.push(setTimeout(() => pullAgent(true), ms));
+      document.addEventListener('visibilitychange', pullAgent); window.addEventListener('focus', pullAgent); }
     buildIndex(); mark(); count(); paintGo();
     placeSpacer(); placeDock();
     watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -3189,7 +3969,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     version: VERSION,
     mode: MODE,
     ready,
-    threads: () => window.hzComments(),
+    threads: () => window.hzComments().filter((t) => !stub(t)),
     open: openList,
 
     tune: (o) => {
@@ -3200,17 +3980,17 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     },
 
     thread: (id) => { const t = threads.find((x) => x.threadId === String(id)); if (t) openThread(t); return !!t; },
-    close: () => closeLayer({ force: true, keep: true }),
+    close: () => { cutOff(); return closeLayer({ force: true, keep: true }); },
     refresh: () => { buildIndex(); mark(); count(); refreshList(); },
     hide: () => setHidden(true),
     show: () => setHidden(false),
     go: () => (goBtn ? go() : Promise.resolve()),
 
     destroy: () => {
-      flushDone();
+      flushDone(); cutOff();
       closeLayer({ force: true, keep: true });
       for (const [t, n, f, o] of L) t.removeEventListener(n, f, o);
-      document.removeEventListener('visibilitychange', pullAgent);
+      document.removeEventListener('visibilitychange', pullAgent); window.removeEventListener('focus', pullAgent);
       darkQuery.removeEventListener('change', onScheme);
       timers.forEach((x) => { clearInterval(x); clearTimeout(x); });
       watcher.disconnect();

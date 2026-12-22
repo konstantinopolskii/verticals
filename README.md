@@ -58,8 +58,8 @@ launcher is reused by the next start, on every system. What differs between the 
 `verticals/host/` (`posix.py`, `windows.py`); the launchers themselves are the same everywhere.
 The desktop launcher with the agent chat runs on Windows too: see `desktop/README.md`.
 
-Comments can be spoken: a call in the comment's field reads your words as you talk. It needs a speech
-recogniser of your own, on your own computer or your own Cloudflare account; until one is set, the call
+Comments can be spoken: press the voice key in the comment's field, point at words and talk. It needs a speech
+recogniser of your own, on your own computer or your own Cloudflare account; until one is set, the key
 simply does not show. How: [docs/design/comments-kit.md](docs/design/comments-kit.md#a-recogniser-of-your-own).
 
 `.claude/skills/` holds symlinks. Git checks them out as plain files unless symlinks are

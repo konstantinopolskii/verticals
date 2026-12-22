@@ -21,8 +21,8 @@ the widget's next read of the list would close the thread again under the reader
 
 **Voice** is on when the data folder and the recogniser are both there (`verticals/voice/records.py`, asked by `GET
 /api/kit/voice`). A record's file is kept under the data folder, its message waits with an empty body in state
-'pending', and a thread of this process puts the recogniser's words in when they come. One phrase of a call
-(`/api/kit/voice/live`) is only passed to the recogniser and back, never kept. A record is served with byte ranges,
+'pending', and a thread of this process puts the recogniser's words in when they come. A phrase sent while the person
+talks (`/api/kit/voice/live`) is only passed to the recogniser and back, never kept. A record is served with byte ranges,
 which Safari needs to play audio at all.
 """
 
@@ -339,7 +339,7 @@ def _phrase(request: Request, query: dict[str, str], body: bytes) -> JSONRespons
 
 @router.post("/api/kit/voice/live", response_model=None)
 async def kit_post_live(request: Request) -> JSONResponse:
-    """One phrase of a call (`audio/wav`, up to 2 MB) -> `{"text"}`. The recogniser waking is a 503 with
+    """One phrase of speech (`audio/wav`, up to 2 MB) -> `{"text"}`. The recogniser waking is a 503 with
     `{"retry": seconds}` for the widget to wait; no recogniser is a 404, any other failure a 502."""
     body = await request.body()
     return await run_in_threadpool(_phrase, request, dict(request.query_params), body)

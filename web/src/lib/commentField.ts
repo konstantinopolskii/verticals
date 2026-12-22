@@ -1,8 +1,9 @@
-/* One black field (docs/design/comments-kit.md): when the kit opens a comment to write, a thread to answer or a call, the
+/* One black field (docs/design/comments-kit.md): when the kit opens a comment to write, a thread to answer or the voice, the
    board's field flies right into it; after a comment it stays there as the kit's round button; it flies home when the board
    needs it (focus comes back to it: a letter typed on the board, ⌘K, a press) or when the goal or document closes. Let go
-   before any comment was left, it flies straight back out of the card. On a phone it does not fly: the kit's card takes its
-   place. A kit that cannot hide its own button (no `dock`) leaves the field at home. */
+   before any comment was left, it flies straight back out of the card. While the voice is on, the round button is its stop,
+   the kit's own, and the field waits until the list the voice ends in has closed. On a phone it does not fly: the kit's card
+   or list takes its place. A kit that cannot hide its own button (no `dock`) leaves the field at home. */
 import { timing } from './motion'
 import { commentKit } from './commentKit'
 import { watch } from '../reactivity'
@@ -11,28 +12,39 @@ type Box = { left: number; top: number; width: number; height: number }
 /** A box as the kit gives it (and as a DOMRect has it too). */
 type Rect = { x: number; y: number; width: number; height: number }
 /** What the kit says when a card opens, stands (`kkc:place`, with its box) or closes: `swap` when another takes its place
-    at once, `sent` when it closed with a comment sent. */
+    at once (for the voice's card: the round button, where the voice goes on), `sent` when it closed with a comment sent. */
 type KitDetail = { kind?: string; rect?: Rect; swap?: boolean; sent?: boolean }
 
 const ROOT = document.documentElement
 const ATTR = 'data-comment-field'
+/** A card or the list is open: what stands under it in a narrow window waits out of its way (docCheck.css). */
+const CARD = 'data-comment-card'
 /** The kit's own width for a phone. */
 const phone = (): boolean => window.matchMedia('(max-width: 600px)').matches
 /** The corners of the kit's comment card. */
 const CARD_RADIUS = 24
-/** The kit's cards that are the field itself: a comment being written, a thread with its reply, a call. */
+/** The kit's cards that are the field itself: a comment being written, a thread with its reply, the voice before it starts. */
 const FIELD_KINDS = new Set(['draft', 'thread', 'call'])
 /** How long an opened card waits out of sight for the kit to say where it stands (`kkc:place`); a kit that never says
     it is flown to by the box it gave on opening. */
 const PLACE_WAIT = 250
 /** How long the kit takes to fade a card it closes. */
 const CARD_FADE = 200
+/** How long after the voice the kit takes at most (470 ms) to open the list of what was said; no list by then, and nothing
+    was. */
+const LIST_WAIT = 520
 const detailOf = (event: Event): KitDetail => (event as CustomEvent<KitDetail>).detail ?? {}
 const isField = (detail: KitDetail): boolean => !!detail.kind && FIELD_KINDS.has(detail.kind)
 
 let away = false
+/** A comment was left since the field went away. */
 let leftOne = false
+/** A card one types in is open. */
 let writing = false
+/** The voice's card has gone into the round button: the voice goes on with its stop there. */
+let tucked = false
+/** The voice ended with nothing left so far (a timer): the kit may still open its list. */
+let ending = 0
 let landing: Promise<void> | null = null
 /** The field while it flies: a flight still under way turns back from where it is. */
 let flight: HTMLElement | null = null
@@ -127,9 +139,12 @@ function stopPlacing(after = 0): void {
 
 function onOpen(event: Event): void {
   const detail = detailOf(event)
-  if (!isField(detail)) return
-  writing = true
+  window.clearTimeout(ending)
+  ending = 0
+  writing = isField(detail) && detail.kind !== 'call'
+  ROOT.setAttribute(CARD, '')
   if (phone()) { ROOT.setAttribute(ATTR, 'here'); return }
+  if (!isField(detail)) return
   if (!window.kkComments?.dock) return
   if (away) { window.kkComments.dock(false); return }  // the card is the field while it is open: no round button beside it
   hideKit(true)
@@ -151,21 +166,44 @@ function onPlace(event: Event): void {
 }
 
 function onChange(): void {
-  if (writing) leftOne = true
+  if (away) leftOne = true
+}
+
+/** No card is open any more: the field rests as the kit's round button once a comment was left, else it goes home, out of
+    the card that closed last (`card`). */
+function rest(card: Box | null = null): void {
+  if (!away || writing || commentKit.voice) return
+  if (!leftOne) { home(card); return }
+  const show = () => { if (away && !writing && !commentKit.voice) window.kkComments?.dock?.(true) }
+  if (landing) void landing.then(show)
+  else show()
 }
 
 function onClose(event: Event): void {
   const detail = detailOf(event)
-  if (!isField(detail) || detail.swap) return
+  const intoButton = !!detail.swap && detail.kind === 'call' && commentKit.voice
+  if (detail.swap && !intoButton) return // another card is taking its place
+  ROOT.removeAttribute(CARD)
+  if (intoButton) { tucked = true; return }
   stopPlacing(CARD_FADE)
   writing = false
   if (detail.sent) leftOne = true
   if (ROOT.getAttribute(ATTR) === 'here') { ROOT.removeAttribute(ATTR); return }
-  if (!away) return
-  if (!leftOne) { home(detail.rect ? boxOf(detail.rect) : null); return }
-  const show = () => { window.kkComments?.dock?.(true) }
-  if (landing) void landing.then(show)
-  else show()
+  rest(isField(detail) && detail.rect ? boxOf(detail.rect) : null)
+}
+
+/** The voice started or ended. Ended while its card was still up, it is that card's close that says where the field goes. */
+function onVoice(): void {
+  if (commentKit.voice || !tucked) return
+  tucked = false
+  if (away) window.kkComments?.dock?.(true) // the stop is the comments' button again
+  // What was said may still be on its way to the server: then the list opens, and its closing decides.
+  ending = window.setTimeout(() => {
+    ending = 0
+    if (commentKit.list) return
+    if (ROOT.getAttribute(ATTR) === 'here') ROOT.removeAttribute(ATTR)
+    else rest()
+  }, LIST_WAIT)
 }
 
 function onFocusIn(event: FocusEvent): void {
@@ -176,15 +214,19 @@ document.addEventListener('kkc:open', onOpen)
 document.addEventListener('kkc:place', onPlace)
 document.addEventListener('kkc:change', onChange)
 document.addEventListener('kkc:close', onClose)
+document.addEventListener('kkc:voice', onVoice)
+document.addEventListener('kkc:hide', () => home()) // the \ key put the comments away, and the round button with them
 document.addEventListener('focusin', onFocusIn, true)
-// The kit's list keeps its buttons in the corner too.
-watch(() => commentKit.list, (open) => { ROOT.toggleAttribute('data-comment-list', open) })
 // The goal or document closed: the kit and its button went with it, so the field is simply home.
 watch(() => commentKit.target, (target) => {
   if (target) return
   window.clearTimeout(placing)
+  window.clearTimeout(ending)
   placing = 0
+  ending = 0
   away = false
   writing = false
+  tucked = false
   ROOT.removeAttribute(ATTR)
+  ROOT.removeAttribute(CARD)
 })

@@ -1,4 +1,4 @@
-"""The recogniser: a speech-to-text service over HTTP that turns a voice record, or one phrase of a call, into words.
+"""The recogniser: a speech-to-text service over HTTP that turns a voice record, or one phrase of speech, into words.
 
 **Where it is.** Its address and key come from `VERTICALS_STT_URL` and `VERTICALS_STT_KEY` (`config.py`), else from the
 file `<data dir>/stt.env` (`KEY=value` lines; `VERTICALS_STT_URL`/`VERTICALS_STT_KEY`, or the comment kit's own
@@ -13,8 +13,8 @@ measured) it answers 503 with `Retry-After` in seconds.
 
 **Asking again.** A whole record is asked again on 502, 503 and 504 and on a dropped or timed-out connection, for up to
 six minutes, waiting what `Retry-After` says within 5 to 60 seconds; any other refusal leaves it 'failed', no words leave
-it 'empty'. One phrase of a call is asked once: on a 503 the widget waits and asks again itself, so the wait is passed
-back to it (`Busy`), and everything else is a failure it gives up on (`Failed`).
+it 'empty'. A phrase sent while the person talks is asked once: on a 503 the widget waits and asks again itself, so the
+wait is passed back to it (`Busy`), and everything else is a failure it gives up on (`Failed`).
 """
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ def _ask(rec: Recogniser, body: bytes, *, content_type: str, query: dict[str, st
 
 
 def phrase_words(rec: Recogniser, body: bytes, *, lang: str, cont: bool) -> str:
-    """One phrase of a call (WAV), asked once. `Busy` on a 503 with its wait, `Failed` for anything else."""
+    """One phrase of speech (WAV), asked once. `Busy` on a 503 with its wait, `Failed` for anything else."""
     try:
         return _ask(rec, body, content_type="audio/wav", query={"lang": lang, "cont": "1" if cont else "0"},
                     timeout=PHRASE_TIMEOUT)

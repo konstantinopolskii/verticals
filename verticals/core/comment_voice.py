@@ -6,10 +6,10 @@ again. The comment kit records a person speaking about one place on a page and s
 This module knows records, never messages: `core/comments.py` imports its validators, and it imports nothing from there,
 so the two never form a cycle.
 
-The bounds are the comment kit's own: a record up to 10 MB, one phrase of a call (its words while the person speaks) up
-to 2 MB, the languages the recogniser takes. The four types are what browsers' recorders make (Chrome `audio/webm`,
-Firefox `audio/ogg`, Safari `audio/mp4`) and the call's phrases (`audio/wav`); each keeps the extension its file is kept
-under.
+The bounds are the comment kit's own: a record up to 10 MB, one phrase (its words show while the person speaks) up to 2 MB,
+the languages the recogniser takes. The four types are what the kit makes itself (`audio/wav`: its records and phrases) and
+what browsers' recorders make (Chrome `audio/webm`, Firefox `audio/ogg`, Safari `audio/mp4`); each keeps the extension its
+file is kept under.
 
 IR-02: every function takes an open connection and never commits; `owner` is keyword-only with no default.
 """
@@ -29,7 +29,7 @@ from verticals.core.field_rules import validate_owner
 RECORD_TYPES: dict[str, str] = {"audio/wav": ".wav", "audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a"}
 MAX_RECORD_BYTES = 10_000_000
 MAX_PHRASE_BYTES = 2_000_000
-#: Longer than any call a person makes about one place on a page; a length past it is a broken number, not a record.
+#: Longer than anyone talks about one place on a page; a length past it is a broken number, not a record.
 MAX_RECORD_SECONDS = 6 * 3600.0
 LANGS: tuple[str, ...] = ("ru", "en", "auto")
 #: 'pending' while the recogniser is asked; the other three are where a record's words end.

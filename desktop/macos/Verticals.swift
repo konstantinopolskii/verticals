@@ -22,7 +22,7 @@ let allReleasesAPI = URL(string: UserDefaults.standard.string(forKey: "ReleasesA
     ?? "https://api.github.com/repos/konstantinopolskii/verticals/releases")!
 
 // MEDIA_DECISION
-/// The microphone, for a call that leaves voice comments (docs/design/comments-kit.md): only the board's own page gets it,
+/// The microphone, for comments left by voice (docs/design/comments-kit.md): only the board's own page gets it,
 /// and macOS asks the person once (NSMicrophoneUsageDescription in bundle.py). The camera and any other page are refused.
 func mediaDecision(scheme: String, host: String, port: Int, type: WKMediaCaptureType, ui: URL) -> WKPermissionDecision {
     let own = scheme == ui.scheme && host == ui.host && port == ui.port

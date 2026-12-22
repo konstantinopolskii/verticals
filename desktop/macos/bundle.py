@@ -250,7 +250,7 @@ def build_launcher():
     <key>CFBundleURLSchemes</key><array><string>verticals</string></array>
   </dict></array>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-  <key>NSMicrophoneUsageDescription</key><string>Verticals listens only while you call to leave voice comments.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Verticals listens only while you talk to leave comments.</string>
 </dict>
 </plist>
 """)

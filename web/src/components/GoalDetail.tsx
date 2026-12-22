@@ -10,7 +10,7 @@ import { GoalDetailEditor } from './GoalDetailEditor'
 import { GoalLinks } from './GoalLinks'
 import { store } from '../store'
 import { internalLinkOf, renderBodyElement, serializeBodyElement } from '../lib/bodyMarkdown'
-import { claimComments, kitActedOnThisInput } from '../lib/commentKit'
+import { claimComments, commentKit, kitActedOnThisInput } from '../lib/commentKit'
 import { onBeforeQuit } from '../lib/beforeQuit'
 import { MONTH_NAMES } from '../lib/periods'
 import { leaveRoom, roomFor } from '../lib/columnRoom'
@@ -233,7 +233,8 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
         // A click that leaves words selected is a drag to select them, for a comment, not a caret click.
         const selected = window.getSelection()
         const selecting = !!selected && !selected.isCollapsed && !!bodyInputEl.value?.contains(selected.anchorNode)
-        if (!editingBody.value && !selecting) startBodyEdit()
+        // While the voice is on, a click chooses the words to talk about.
+        if (!editingBody.value && !selecting && !commentKit.voice) startBodyEdit()
       }
 
       function startBodyEdit() {

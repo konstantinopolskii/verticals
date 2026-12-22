@@ -22,6 +22,8 @@ export const commentKit = reactive({
   list: false,
   /** A new comment is being written. */
   drafting: false,
+  /** The voice is on: the person talks about places on the page, and a click on the words chooses one. */
+  voice: false,
 })
 
 /** `window.kkComments`; the optional ones come with later kit releases and are used when there. */
@@ -172,6 +174,7 @@ function takeDown(): void {
   commentKit.threads = []
   commentKit.list = false
   commentKit.drafting = false
+  commentKit.voice = false
 }
 
 /* The goals and documents whose words show, in the order they came: the last one still there has the kit, so a document
@@ -238,7 +241,7 @@ export function fromKit(event: Event): boolean {
 }
 
 function onKitEvent(event: Event): void {
-  const detail = (event as CustomEvent<{ kind?: string; threads?: RawThread[] }>).detail ?? {}
+  const detail = (event as CustomEvent<{ kind?: string; threads?: RawThread[]; on?: boolean }>).detail ?? {}
   switch (event.type) {
     case 'kkc:ready':
     case 'kkc:change':
@@ -252,6 +255,10 @@ function onKitEvent(event: Event): void {
       if (detail.kind === 'draft') commentKit.drafting = open
       break
     }
+    case 'kkc:voice': // the Esc that stops it closes nothing else
+      actedOn = inputs
+      commentKit.voice = !!detail.on
+      break
   }
 }
-for (const name of ['kkc:ready', 'kkc:change', 'kkc:open', 'kkc:close']) document.addEventListener(name, onKitEvent)
+for (const name of ['kkc:ready', 'kkc:change', 'kkc:open', 'kkc:close', 'kkc:voice']) document.addEventListener(name, onKitEvent)

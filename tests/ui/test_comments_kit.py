@@ -12,6 +12,7 @@ from datetime import date
 
 import httpx
 import psycopg
+import pytest
 from playwright.sync_api import Page, expect
 
 from verticals.core import comments as core_comments, docs as core_docs, goals as core_goals
@@ -88,11 +89,9 @@ def test_the_count_opens_the_list_and_esc_closes_only_the_list(ui_agent: UiSessi
     count.click()
     expect(count).to_have_attribute("aria-expanded", "true")
     expect(page.locator(KIT).get_by_text("Which two phones?")).to_be_visible()
-    expect(page.locator(".keyboard-help")).to_have_css("opacity", "0")  # the list's buttons hold the corner
     page.keyboard.press("Escape")
     expect(count).to_have_attribute("aria-expanded", "false")
     expect(page.locator(f'[data-comment-scope="goal/{goal}"]')).to_be_visible()
-    expect(page.locator(".keyboard-help")).to_have_css("opacity", "1")
 
 
 def test_a_comment_on_selected_words_keeps_its_keys_and_reaches_the_server(ui_agent: UiSession) -> None:
@@ -210,12 +209,10 @@ def test_the_field_flies_right_and_comes_home(ui_agent: UiSession) -> None:
     page.keyboard.press("Enter")
     expect(page.locator('[data-cap="open-comments"]')).to_have_text("1 comment", timeout=10000)
     expect(root).to_have_attribute("data-comment-field", "away")  # it stays on the right after the comment
-    expect(page.locator(".keyboard-help")).to_have_css("opacity", "0")  # the help steps out of the corner
     expect(page.locator(KIT).get_by_role("button", name=re.compile(r"^Comments, \d+$"))).to_be_visible()
     page.mouse.click(5, 5)
     page.keyboard.type("r")
     expect(root).not_to_have_attribute("data-comment-field", "away", timeout=5000)
-    expect(page.locator(".keyboard-help")).to_have_css("opacity", "1")
 
 
 def test_an_opened_thread_takes_the_field_and_a_reply_keeps_it_there(ui_agent: UiSession) -> None:
@@ -262,6 +259,48 @@ def test_on_a_phone_the_comment_takes_the_fields_place(ui_agent: UiSession) -> N
     expect(root).to_have_attribute("data-comment-field", "here")
     page.keyboard.press("Escape")
     expect(root).not_to_have_attribute("data-comment-field", "here", timeout=5000)
+
+
+def test_on_a_phone_the_list_takes_the_fields_place_too(ui_agent: UiSession) -> None:
+    """The list lies over the whole page there: the board's black circle would show through the blur under it."""
+    session, page = ui_agent, ui_agent.page
+    with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
+        goal = _goal(conn, "SYN kit phone list")
+        _thread(conn, goal, "Both must pass first.", quote="Ship once both pass")
+    page.set_viewport_size(PHONE)
+    page.reload()
+    _open_goal(page, goal)
+    circle = page.locator(".circle-field__shape")
+    page.locator('[data-cap="open-comments"]').click()
+    expect(page.locator(KIT).get_by_text("Both must pass first.")).to_be_visible()
+    expect(circle).to_have_css("opacity", "0")
+    page.keyboard.press("Escape")
+    expect(circle).to_have_css("opacity", "1", timeout=5000)
+
+
+@pytest.mark.parametrize(("width", "seen"), [(1458, "1"), (760, "0")])
+def test_a_documents_row_waits_out_of_the_way_of_a_comment_in_a_narrow_window(
+    ui_agent: UiSession, width: int, seen: str,
+) -> None:
+    """The comment's card would cover the end of the row above the field; where there is room for both, the row stays."""
+    session, page = ui_agent, ui_agent.page
+    with psycopg.connect(session.backend.dsn, autocommit=True) as conn:
+        doc = core_docs.create(conn, owner="t1", path="syn-kit/narrow.md", title="SYN kit narrow", body=BODY).doc.id
+        core_comments.create_thread(conn, owner="t1", doc_id=doc, body="Name the phones.", author="human",
+                                    anchor={"quote": "two phones", "prefix": "", "suffix": ""})
+    page.set_viewport_size({"width": width, "height": 779})
+    page.goto("about:blank")
+    page.goto(f"{session.base_url}/#doc/{doc}")
+    expect(page.locator(f'[data-comment-scope="doc/{doc}"]')).to_be_visible(timeout=10000)
+    page.wait_for_function("() => window.kkComments && window.kkComments.mode === 'server'", timeout=15000)
+    row = page.locator('[data-role="doc-check"]')
+    expect(row).to_have_css("opacity", "1")
+    _select(page, f'[data-comment-scope="doc/{doc}"]', "Release notes")
+    expect(_comment_field(page)).to_be_visible(timeout=5000)
+    page.wait_for_timeout(500)  # past the row's own fade
+    expect(row).to_have_css("opacity", seen)
+    page.keyboard.press("Escape")
+    expect(row).to_have_css("opacity", "1", timeout=5000)
 
 
 def test_a_documents_count_above_the_field_opens_its_list(ui_agent: UiSession) -> None:

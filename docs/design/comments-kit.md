@@ -15,9 +15,17 @@ talks to the server by itself. Its copy lives in `web/src/vendor/kk-comments.js`
 - One black field. The board's field flies right to become the comment's field; after a comment it stays on the right
   as the kit's round button, and the next comment is written there. It flies home when the board needs it again: a letter
   typed on the board, ⌘K, a press where it stood, or the goal or document closing. A comment let go before one was left
-  sends it home at once. On a phone it does not fly: the comment's field takes its place at the bottom while it is written.
-- A call: the handset in the comment's field. Select places and talk; the words appear as you speak, and each place keeps
-  its record. Shown only when the server has a recogniser (below). The Mac app asks for the microphone once.
+  sends it home at once. On a phone it does not fly: the comment's field, or the list, takes its place while it is open. In a
+  window too narrow for both, the row above the field on a document waits out of the way of an open comment.
+- The voice: the key at the right of the comment's field. Point at words and talk: the sentence under the pointer turns
+  black, and in the pause what was said becomes its comment. A click, a tap or a selection chooses a place at once, so while
+  the voice is on a click on the notes never starts an edit; words that have a comment take what is said as a reply, and with
+  no words under the pointer it is about the whole goal or document. The comment's field goes into the round button, which is
+  the stop then, with the microphones in the «⋮» beside it. At the stop, or Esc, the list opens with what was said; each
+  comment keeps its record, played by the key over its words. The board's field waits on the right until that list closes,
+  and comes home at once for a letter typed on the board: the voice goes on. A goal or document closed in the middle ends the
+  voice and keeps what was said. Shown only when the server has a recogniser (below) and the browser has not refused the
+  microphone. The Mac app asks for the microphone once.
 - Agents read and answer through MCP (`comments`, `comment_add`, `comment_resolve`): their notes show in the threads, signed
   with the agent's name (Claude, Codex) or «Agent» for notes from before the names. The person's comments and their edits
   and deletions reach the agent the same way. The comments made before the kit are the same rows: nothing is moved, and
@@ -32,7 +40,7 @@ talks to the server by itself. Its copy lives in `web/src/vendor/kk-comments.js`
   makes a thread or a reply; `POST /api/kit/comments/{id}/done|reopen|edit|delete`. Deleting keeps the row (`deleted_at`),
   and every reader leaves it out.
 - `POST /api/kit/voice` takes a record and makes its comment; the words are put in when the recogniser answers.
-  `POST /api/kit/voice/live` reads one phrase of a call. `GET /api/kit/voice/{id}` plays a record back.
+  `POST /api/kit/voice/live` reads one phrase while the person talks. `GET /api/kit/voice/{id}` plays a record back.
 
 ## A recogniser of your own
 
@@ -63,5 +71,5 @@ this.
 ## Done when
 
 UI tests at laptop and phone widths: a comment on selected words and on the whole goal, a reply, the count opening the
-list, keys typed in a comment staying in it, the field going right and home; before and after pictures; a check in a
-desktop build.
+list, keys typed in a comment staying in it, the field going right and home, the voice from its key to its list; before and
+after pictures; a check in a desktop build.
