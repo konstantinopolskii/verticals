@@ -197,6 +197,8 @@ def test_a_click_while_the_voice_is_on_chooses_words_and_edits_nothing(ui_voice:
     scope = f'[data-comment-scope="goal/{goal}"]'
     _start(page, scope)
     at = _middle(page, scope, "Ship once")
+    page.mouse.move(at["x"], at["y"], steps=3)
+    page.wait_for_timeout(150)  # a hand reaches the words before it presses
     page.mouse.click(at["x"], at["y"])
     page.mouse.move(at["x"], at["y"] + 260)  # the click chose the words: what is said next is about them
     _say(page)
