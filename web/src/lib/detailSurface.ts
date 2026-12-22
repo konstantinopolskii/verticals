@@ -11,8 +11,11 @@
 // nav's own `closeGoal + setView` pair cannot disagree about what the address bar should say.
 
 import { createGoal, getGoal, patchGoal, type BoardResponse, type GoalDetail } from './api'
+import { watch } from '../reactivity'
 import { ancestorIds, boardGoalHost, findGoal, isPending } from './boardIndex'
+import { writesSoFar } from './liveBoard'
 import { noteOccurrence } from './repeatSteps'
+import { noteDetail } from './stepDates'
 import { asOneHistoryStep } from './urlState'
 import type { DragState } from './drag'
 
@@ -58,10 +61,18 @@ export function createDetailSurface(
   const detailCache = new Map<string, GoalDetail>()
 
   async function fetchGoalDetail(id: string, prefetch = false): Promise<GoalDetail> {
+    const seen = writesSoFar()
     const detail = await getGoal(id, prefetch)
     detailCache.set(id, detail)
+    if (writesSoFar() === seen) noteDetail(detail) // a write overtook the read: the next board reads the steps again
     return detail
   }
+
+  // The board has no steps for a goal it doesn't draw, so each new board reads those of the open path again.
+  watch(() => state.board, (board) => {
+    if (!board) return
+    for (const id of state.openPath) if (!board.children[id]) void fetchGoalDetail(id, true).catch(() => undefined)
+  })
 
   let detailPrefetchGeneration = 0
 
@@ -176,16 +187,13 @@ export function createDetailSurface(
     }
   }
 
-  /** The new step lives where its parent does, so it shows on the board at once. Without a vertical the server kept it
-   *  as an unscheduled idea, which the board doesn't draw: an added step vanished (found 27 Sep 2026). */
+  /** The new step has no date, so it stays inside the open goal and off the board (docs/design/checklist-steps.md). */
   async function addDetailChild(title: string): Promise<string | null> {
     const openId = state.openGoalId
     const trimmed = title.trim()
     if (!openId || !trimmed) return null
-    const parent = state.goalDetail?.id === openId ? state.goalDetail : null
-    const place = parent?.vertical && parent.anchor_date ? { vertical: parent.vertical, anchor_date: parent.anchor_date } : {}
     try {
-      const created = await createGoal({ title: trimmed, parent_id: openId, ...place })
+      const created = await createGoal({ title: trimmed, parent_id: openId })
       state.goalDetail = await fetchGoalDetail(openId)
       await deps.reloadBoard()
       return created.id

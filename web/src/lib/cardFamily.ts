@@ -7,10 +7,14 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from '../reactivity'
 import { store } from '../store'
 import type { GoalCardData } from '../types'
+import { toStepCard } from './boardProjection'
+import { settlingDone } from './completionMotion'
 import { DEEPEST } from './familyView'
 import { familyMoving } from './familyMotion'
+import { hideDone } from './hideDone'
 import { curve, reducedMotion } from './motion'
 import { finishLightMove } from './lightMotion'
+import { undatedSteps } from './stepDates'
 
 export function useCardFamily(props: {
   readonly id: string
@@ -75,15 +79,28 @@ export function useCardFamily(props: {
   ))
   /** A step of the deepest card: two levels in is the deepest, so it doesn't open (KK, 28 Sep 2026). */
   const isDeepestStep = computed(() => familyDepth.value >= DEEPEST)
+  /** Open here: the open goal, or a level on its way down, in this column. */
+  const isOpenHere = computed(() => isInlineDetailHost.value
+    || (store.state.openGoalVertical === props.columnVertical && store.state.openPath.includes(props.id)))
+  /** Once open, the goal lists its steps with no date after the dated ones (docs/design/checklist-steps.md). */
+  const steps = computed<GoalCardData[]>(() => {
+    if (!isOpenHere.value) return props.children
+    const undated = undatedSteps(store.state.board, props, props.columnVertical)
+      .filter((goal) => goal.done_at === null || !hideDone.value || settlingDone.has(goal.id))
+    if (!undated.length) return props.children
+    // A step that has just lost its date is still among `children` until the column draws again.
+    const ids = new Set(undated.map((goal) => goal.id))
+    return [...props.children.filter((kid) => !ids.has(kid.id)), ...undated.map((goal) => toStepCard(goal, store.state.board))]
+  })
   /** The steps a line on top or the open card lists are the ones in this column, as the column lists them (KK, 29 Sep
-   *  2026: "We show inside only those who are on the same vertical column"); the others light up where they are. A line
-   *  on top lists the next level first. */
+   *  2026: "We show inside only those who are on the same vertical column"), and its steps with no date; the others light
+   *  up where they are. A line on top lists the next level first. */
   const familyKids = computed<GoalCardData[] | null>(() => {
     if (!isPathLine.value) return null
     const next = store.state.openPath[familyDepth.value + 1]
-    return [...props.children.filter((k) => k.id === next), ...props.children.filter((k) => k.id !== next)]
+    return [...steps.value.filter((k) => k.id === next), ...steps.value.filter((k) => k.id !== next)]
   })
-  const listKids = computed(() => familyKids.value ?? props.children)
+  const listKids = computed(() => familyKids.value ?? steps.value)
   /** The open family's light on this goal (`lib/familyView.ts`); null while nothing is open, and for a goal turned off,
    *  which the board's veil covers: opening a goal re-renders its family, not the whole board. */
   const familyLit = computed(() => store.familyLight.value?.get(props.id) ?? null)

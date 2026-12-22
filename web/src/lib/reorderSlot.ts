@@ -6,13 +6,13 @@ import { curve, reducedMotion } from './motion'
 
 export type SlotItem = { kind: 'slot'; key: '__dnd-placeholder__' | '__dnd-destination__'; settling: boolean }
 
-/** The slot spliced into `items` before the goal it stands before, or at the end (`insertBeforeId: null`, or a goal
+/** The slot spliced into `items` before the goal it stands before, or at `end` (`insertBeforeId: null`, or a goal
  *  that is not in the list). */
-export function withSlot<T extends { kind: 'goal'; goal: { id: string } }>(items: T[]): (T | SlotItem)[] {
+export function withSlot<T extends { kind: 'goal'; goal: { id: string } }>(items: T[], end = items.length): (T | SlotItem)[] {
   const out: (T | SlotItem)[] = [...items]
   const beforeId = store.state.drag.slot?.insertBeforeId ?? null
-  const found = beforeId === null ? items.length : items.findIndex((item) => item.goal.id === beforeId)
-  out.splice(found < 0 ? items.length : found, 0, {
+  const found = beforeId === null ? end : items.findIndex((item) => item.goal.id === beforeId)
+  out.splice(found < 0 ? end : found, 0, {
     kind: 'slot',
     key: store.state.drag.settling ? '__dnd-destination__' : '__dnd-placeholder__',
     settling: store.state.drag.settling !== null,

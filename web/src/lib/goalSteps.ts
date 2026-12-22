@@ -9,6 +9,7 @@ import { removePlacement } from './boardPlacement'
 import type { Outcome } from './boardRestore'
 import { addedWords, deleteWords, putBackWords, removedWords } from './historyWords'
 import { messageForError } from './scheduleFeedback'
+import { liftStep } from './stepDates'
 
 /** What a refused or lost write does to a step: told once, and a step the server will never take is let go. */
 function failed(err: unknown, gone: string): Outcome {
@@ -33,11 +34,13 @@ export function bindLift(own: Lift): void {
 export function takeOut(board: BoardResponse | null, id: string, cascade: boolean): { reconcile(): void; rollback(): void } {
   const placement = removePlacement(board, id, cascade)
   const putBack = lift(id)
+  const putStepBack = liftStep(id)
   return {
     reconcile: () => placement?.reconcile(),
     rollback: () => {
       placement?.rollback()
       putBack?.()
+      putStepBack()
     },
   }
 }

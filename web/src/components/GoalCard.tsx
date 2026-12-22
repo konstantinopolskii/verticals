@@ -206,10 +206,10 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
 
     const drag = useCardDrag(props, rootElement, listKids, childrenListEl)
 
-    /* The subgoals as drawn, with the drag's slot among them while it is here. */
+    /* The subgoals as drawn, with the drag's slot among the dated ones while it is here. */
     const childItems = computed<(GoalItem | SlotItem)[]>(() => {
       const items = listKids.value.map((goal): GoalItem => ({ kind: 'goal', key: goal.id, goal }))
-      return drag.slotHere.value ? withSlot(items) : items
+      return drag.slotHere.value ? withSlot(items, items.map((item) => item.goal.vertical !== null).lastIndexOf(true) + 1) : items
     })
 
     /* A goal in a window is the window: it doesn't lift, doesn't leave by drag, and lights nothing on the board behind
@@ -232,10 +232,10 @@ export const GoalCard: MemoExoticComponent<(props: Props) => ReactNode> = tracke
     useGroupWash({
       card: () => (props.depth === 0 ? rootElement() : null),
       list: childrenListEl,
-      layoutSources: [() => props.children, showChildren, () => store.state.openGoalId, () => store.state.openPath, familyKids],
+      layoutSources: [() => props.children, showChildren, () => store.state.openGoalId, () => store.state.openPath, familyKids, listKids],
     })
 
-    /** "Add…" at the end of an open goal's steps: the new step lives where its parent does, so it shows at once. */
+    /** "Add…" at the end of an open goal's steps: the new step has no date, so it stays in this list. */
     function onAddStep(title: string): void {
       void store.addDetailChild(title)
     }

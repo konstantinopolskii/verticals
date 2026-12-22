@@ -30,6 +30,7 @@ import { createFamilyView } from './lib/familyView'
 import { bindBoardHistory, track } from './lib/boardHistory'
 import { createGoalDelete, SAMPLE_TAG } from './lib/goalDelete'
 import { noteOccurrence } from './lib/repeatSteps'
+import { detailStep } from './lib/stepDates'
 import { trackedWrites } from './lib/trackedWrites'
 import { createDocsView, createInitialDocsState, type DocsState } from './lib/docsView'
 import { createCommentsPanel, createInitialCommentsState, type CommentsState } from './lib/comments'
@@ -268,8 +269,7 @@ function parentVertical(id: string): VerticalScale | undefined {
   return placementParentVertical(state.board, id)
 }
 
-/** Same-vertical children are visually nested, but may be scheduled down into another vertical.
- * Reparent/detach still stays blocked: scheduling changes time scale, not family identity. */
+/** The parent a goal is drawn under in its own column, or null. */
 function sameVerticalParentId(id: string): string | null {
   const goal = findGoalById(id)
   if (!goal?.parent_id || !goal.vertical) return null
@@ -329,7 +329,7 @@ const completionVersions = new Map<string, number>()
 
 /** Optimistic one-PATCH completion with stale-response protection and rollback. */
 async function completeGoal(id: string, done: boolean): Promise<void> {
-  const goal = findGoalById(id)
+  const goal = findGoalById(id) ?? detailStep(id)
   if (!goal) return
   const version = (completionVersions.get(id) ?? 0) + 1
   completionVersions.set(id, version)
@@ -462,10 +462,6 @@ async function scheduleGoalQuick(id: string, scale: VerticalScale, periodKey: st
 }
 
 async function moveGoalToInbox(id: string): Promise<void> {
-  // D179's one surviving block (D241 unglued drag detach/reparent): Inbox on a nested child
-  // would clear its schedule while the server keeps parent_id, and a parented, unscheduled row
-  // renders NOWHERE on the board (MAYBE_PREDICATE needs parent_id NULL) — a vanish, not a move.
-  if (sameVerticalParentId(id)) return
   const placement = schedulePlacement(
     state.board,
     id,
@@ -549,10 +545,12 @@ async function reparent(id: string, parentId: string | null, optimisticDrag = fa
 async function combineInto(id: string, targetId: string): Promise<void> {
   const parent = findGoalById(targetId) ?? spanGoal(targetId)
   const child = findGoalById(id) ?? spanGoal(id)
-  // Let go on a smaller vertical's goal, the held goal takes that goal's period first, then becomes its step (S5.P6.002).
-  if (parent?.vertical && child?.vertical && verticalRank(child.vertical as VerticalScale) > verticalRank(parent.vertical as VerticalScale)) {
+  // Let go on a smaller vertical's goal, the held goal takes that goal's period first, then becomes its step (S5.P6.002); on
+  // a step with no date it gives up its own first.
+  if (parent && child?.vertical
+    && (!parent.vertical || verticalRank(child.vertical as VerticalScale) > verticalRank(parent.vertical as VerticalScale))) {
     try {
-      await scheduleGoal(id, parent.vertical as VerticalScale, parent.anchor_date)
+      await scheduleGoal(id, parent.vertical as VerticalScale | null, parent.vertical && parent.anchor_date)
     } catch (err) {
       toast(messageForError(err))
       return
@@ -562,7 +560,7 @@ async function combineInto(id: string, targetId: string): Promise<void> {
   }
   await reparent(id, targetId, true)
   if (!parent || !child) return
-  if (child.vertical === parent.vertical && child.anchor_date === parent.anchor_date) return
+  if (child.vertical === parent.vertical && (!child.vertical || child.anchor_date === parent.anchor_date)) return
   const placement = schedulePlacement(
     state.board,
     id,

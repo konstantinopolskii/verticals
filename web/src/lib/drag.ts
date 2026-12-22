@@ -313,6 +313,8 @@ export interface PointerHit {
   overIndicator: boolean
   /** The pointer is nearest the source's own box: a nested hole, or the card before it collapses. */
   overSource: boolean
+  /** Over the open goal that lists the source among its steps: its card or its list. */
+  overHome: boolean
 }
 
 function childCardIds(card: HTMLElement): string[] {
@@ -344,6 +346,7 @@ export function hitTest(x: number, y: number, sourceId: string | null = null, ed
     columnPeriodKey: colEl?.dataset.periodKey ? colEl.dataset.periodKey : null,
     overIndicator: false,
     overSource: false,
+    overHome: false,
   }
   if (!colEl) return hit
 
@@ -377,6 +380,11 @@ export function hitTest(x: number, y: number, sourceId: string | null = null, ed
     if (!best || d < best.distance) best = { card, rect, distance: d }
   }
   if (!best) return hit
+  const nearest = best.card
+  const list = sourceId
+    ? colEl.querySelector(`${LIVE_SLIDE} [data-goal-id="${CSS.escape(sourceId)}"]`)?.closest('.goal-card__children')
+    : null
+  hit.overHome = [list?.previousElementSibling, list].some((part) => !!part && (part.contains(el) || part.contains(nearest)))
   if (!best.card) {
     hit.overIndicator = true
     return hit
@@ -435,7 +443,10 @@ export function computeDropTarget(
   currentSlot: ReorderTarget | null = null,
   edgeY = pointerY,
 ): DropTarget {
-  if (!findGoal(board, sourceId)) return null
+  const source = findGoal(board, sourceId)
+  if (!source) return null
+  // A step with no date has no slot among its parent's steps: let go there, it stays as it is.
+  if (hit.overHome && source.vertical === null) return null
 
   // Into a goal: the middle of its row under the pointer (D236), or under the flying card's leading edge. The edge
   // moves the slot, so the row it reaches holds still until the edge passes its middle; the row the pointer heads for

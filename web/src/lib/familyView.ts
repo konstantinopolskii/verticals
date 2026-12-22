@@ -24,6 +24,7 @@ import type { BoardResponse } from './api'
 import { ancestorIds, findGoal, subtreeIds } from './boardIndex'
 import { columnPlace, moveColumns, moveFamily, scrollBack, type ColumnPlace } from './familyMotion'
 import { reducedMotion } from './motion'
+import { stepsOf } from './stepDates'
 
 /** Full: the open goal and its parent. Light: one level away. Faint: two. Far: related, further away. A goal the map
  *  leaves out is turned off, so the rest of the board needs no light of its own. */
@@ -50,13 +51,14 @@ export function familyLight(board: BoardResponse | null, path: readonly string[]
     if (was === undefined || d < was) distance.set(id, d)
   }
   reach(sun, 0)
-  const parents = ancestorIds(board, sun)
+  // The path names the parents: the board doesn't know a step of an undated step.
+  const parents = [...path.slice(0, -1).reverse(), ...ancestorIds(board, path[0])]
   parents.forEach((id, i) => reach(id, i + 1))
   let level = [sun]
   for (let d = 1; level.length; d += 1) {
     const next: string[] = []
     for (const id of level) {
-      for (const kid of board.children[id] ?? []) {
+      for (const kid of stepsOf(board, id)) {
         if (distance.has(kid.id)) continue
         reach(kid.id, d)
         next.push(kid.id)
@@ -66,9 +68,9 @@ export function familyLight(board: BoardResponse | null, path: readonly string[]
   }
   const last = path.length - 1
   path.forEach((id, i) => {
-    const parent = findGoal(board, id)?.parent_id
+    const parent = path[i - 1] ?? findGoal(board, id)?.parent_id
     if (!parent) return
-    for (const sibling of board.children[parent] ?? []) if (sibling.id !== id) reach(sibling.id, last - i + 2)
+    for (const sibling of stepsOf(board, parent)) if (sibling.id !== id) reach(sibling.id, last - i + 2)
   })
   const light = new Map<string, Light>()
   for (const [id, d] of distance) {
