@@ -9,8 +9,13 @@ talks to the server by itself. Its copy lives in `web/src/vendor/kk-comments.js`
 - A goal's notes and a document's text take comments. Select words and the comment's field opens; a comment on the whole
   goal is «Comment» in the goal's ⋮ menu (key M), and «+» in the list for a goal or a document.
 - «N comments» in the open goal's facts line, and the count above the field for a document, open the list of comments.
-  The list lies over the board, which does not move under it. A comment in the list shows its first lines; its thread
+  The list lies over the board and pushes nothing aside. A comment in the list shows its first lines; its thread
   shows all of it.
+- A comment pressed in the list takes the column or the document to its words, in one movement. The kit does the scrolling:
+  the window itself stays, words under the list's cards come above them, and a column's pinned line counts as covered
+  (`scroll-padding`). Words that long notes keep behind «N more lines» open the notes first: before it measures the way, the
+  kit says which words it is going to (`kkc:words`), and `GoalDetail.tsx` opens its fold. On a phone, where the list lies
+  over the page, the way is taken as the list closes.
 - In a thread: reply, quick answers, edit or delete your own words, resolve («Done») and reopen.
 - One black field. The board's field flies right to become the comment's field; after a comment it stays on the right
   as the kit's round button, and the next comment is written there. It flies home when the board needs it again: a letter

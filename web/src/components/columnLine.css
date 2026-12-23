@@ -23,6 +23,11 @@
   opacity: var(--line-fade, 0);
   pointer-events: none;
 }
+/* A comment pressed in the comment kit's list brings its words into the column's view (docs/design/comments-kit.md), and what is
+   under the line or its fade is out of sight. */
+html[data-comment-card] .period-slide--pinned {
+  scroll-padding-top: calc(var(--board-under-bar, 0px) + var(--column-line) + 14px);
+}
 /* The words stand where the header's kind row does, in its type (the caption, 15/24 in the board's grey), and end where it
    ends: 40 px from the column's right edge, the 48 its row keeps free less the 8 it may take (`--column-spill`,
    ColumnHeader.tsx), which is where the bars begin. A name is the same caption in the board's ink and bold. The period

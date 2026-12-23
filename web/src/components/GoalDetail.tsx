@@ -5,7 +5,7 @@
    class. */
 import { keyboardHelpOpen } from '../lib/keyboard'
 import { Fragment } from 'react'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from '../reactivity'
+import { computed, flushNow, nextTick, onBeforeUnmount, onMounted, ref, watch } from '../reactivity'
 import { GoalDetailEditor } from './GoalDetailEditor'
 import { GoalLinks } from './GoalLinks'
 import { store } from '../store'
@@ -74,11 +74,13 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
       onMounted(() => {
         document.addEventListener('keydown', onDetailKeydown)
         document.addEventListener('pointerdown', onInlinePointerDown)
+        document.addEventListener('kkc:words', onCommentWords)
         void nextTick(fitIntoView) // at the click, not once the notes have loaded
       })
       onBeforeUnmount(() => {
         document.removeEventListener('keydown', onDetailKeydown)
         document.removeEventListener('pointerdown', onInlinePointerDown)
+        document.removeEventListener('kkc:words', onCommentWords)
         stopScroll()
         leaveRoom(rootEl.value?.closest<HTMLElement>('.pattern-vertical-board__body') ?? null)
       })
@@ -102,6 +104,18 @@ export const GoalDetail = tracked(function GoalDetail(attrs: Record<string, unkn
       const moreLines = ref(0)
       const folded = computed(() => moreLines.value > 0 && !bodyExpanded.value && !editingBody.value)
       const moreLabel = computed(() => `${moreLines.value} more ${moreLines.value === 1 ? 'line' : 'lines'}`)
+
+      // A comment pressed in the kit's list: the kit says which words it is about to take the column to, then measures the way.
+      // Words the fold hides or fades open the notes first, drawn at once.
+      const CLEAR_PX = LINE_PX * 7 // goalDetail.css fades the preview's last three lines
+      function onCommentWords(event: Event): void {
+        const el = bodyInputEl.value
+        const at = (event as CustomEvent<{ at?: Range | Element }>).detail?.at
+        if (!el || !at || !folded.value || !el.contains(at instanceof Range ? at.startContainer : at)) return
+        if (at.getBoundingClientRect().bottom <= el.getBoundingClientRect().top + CLEAR_PX) return
+        bodyExpanded.value = true
+        flushNow()
+      }
 
       /** A paragraph that is one link to a document and nothing else is a document the agent linked: it leaves the notes
        *  for the links. A link inside a sentence stays a link. */

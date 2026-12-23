@@ -1,4 +1,4 @@
-/* kk-comments 2.0.0, release 961ebdca443ca0b9: the comment kit, copied by tools/kit_sync.py with its comments taken out.
+/* kk-comments 2.0.0, release a6db7ae3cd5952b0: the comment kit, copied by tools/kit_sync.py with its comments taken out.
    Part of Vertical, GNU AGPL v3 (see LICENSE). Never edit this copy: the next sync replaces it. */
 (() => {
   'use strict';
@@ -804,6 +804,12 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const one = (id) => { if (!had.has(id)) { had.add(id); if (own) made.add(id); } };
     for (const t of threads) { one(t.threadId); for (const m of t.messages || []) one(m.messageId); }
   };
+
+  const saidAt = (m) => Math.max(Date.parse(m.edited) || 0, Date.parse(m.at) || 0);
+  const isLater = (a, b) => a.body !== b.body && saidAt(a) > saidAt(b);
+  const takeWords = (to, from) => { to.body = from.body; to.at = from.at; if (from.edited) to.edited = from.edited; };
+  const setResolved = (t, v) => { if (!!t.resolved !== v) { t.resolved = v; t.turned = new Date().toISOString(); } };
+  const turnedLater = (a, b) => !!a.resolved !== !!b.resolved && String(a.turned || '') > String(b.turned || '');
   const stub = (t) => !!t.archived && !(t.messages || []).length;
   const stubOf = (t) => ({ threadId: t.threadId, resolved: true, archived: true, anchorQuote: '', anchorPrefix: '', anchorSuffix: '', sectionSlug: '', cluster: null, messages: [], goneAt: new Date().toISOString() });
   const stateBody = () => JSON.stringify({ page: PAGE, threads: window.hzComments(), answers: window.kkAnswers ? window.kkAnswers() : null,
@@ -825,8 +831,9 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     if (threads.some((t) => !stub(t))) threads = threads.filter((t) => !stub(t) || !(Date.now() - Date.parse(t.goneAt) > 30 * 864e5));
     lsSet(LS_KEY, threads);
     changedAt = Date.now();
-    pullAgent(true);
-    send();
+
+    const read = pullAgent(true);
+    if (document.hidden) send(); else Promise.race([read, new Promise((ok) => setTimeout(ok, 3000))]).then(send, send);
     paintGo();
     emit('change', { threads: window.hzComments() });
   };
@@ -941,10 +948,17 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const known = new Set(fromFile.map((t) => t.threadId));
 
     const extra = kept.filter((t) => t && t.threadId && Array.isArray(t.messages) && !known.has(t.threadId));
+    let older = false;
+    for (const t of fromFile) {
+      const k = kept.find((x) => x && x.threadId === t.threadId);
+      if (!k || !Array.isArray(k.messages) || !Array.isArray(t.messages) || stub(t) || stub(k)) continue;
+      for (const m of t.messages) { const x = m && k.messages.find((y) => y && y.messageId === m.messageId); if (x && isLater(x, m)) { takeWords(m, x); older = true; } }
+      if (turnedLater(k, t)) { t.resolved = !!k.resolved; t.turned = k.turned; older = true; }
+    }
     threads = fromFile.concat(extra);
     loaded = true;
     noteHad();
-    if (extra.length || fromFile.some((t, i) => t !== fileThreads[i])) saveLocal();
+    if (extra.length || older || fromFile.some((t, i) => t !== fileThreads[i])) saveLocal();
     wakePen();
   };
   window.hzComments = () => {
@@ -1208,11 +1222,69 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     markSeen(t);
     focusNext = focus && !t.resolved ? t.threadId : null;
     morph([active, t.threadId], () => { setActive(t.threadId); refreshList(); });
-    const r = placed.get(t.threadId) || elementOf(t) || (MODE === 'server' ? blockOf(t) : null);
-    if (r && !isPhone()) {
-      const b = r.getBoundingClientRect();
-      if (b.top < 48 || b.bottom > innerHeight - 48) window.scrollTo({ top: Math.max(0, scrollY + b.top - innerHeight * 0.32), behavior: reduced() ? 'auto' : 'smooth' });
+    if (!isPhone()) toWords(t);
+  };
+
+  const unfold = (r) => {
+    for (const end of r.startContainer ? [r.startContainer, r.endContainer] : [r]) {
+      const leaf = end.nodeType === 1 ? end : end.parentElement;
+      for (let el = leaf; el; el = el.parentElement) {
+        if (el.tagName === 'DETAILS' && !el.open && el !== leaf) { const s = el.querySelector(':scope > summary'); if (!s || !s.contains(leaf)) el.open = true; }
+        else if (el.getAttribute('hidden') === 'until-found') { el.dispatchEvent(new Event('beforematch', { bubbles: true })); el.removeAttribute('hidden'); }
+      }
     }
+  };
+
+  const reach = (a, z, lo, hi, at, max, edge) => (a < lo + edge || z > hi - edge ? clamp(at + a - lo - (hi - lo) * 0.32, 0, Math.max(0, max)) - at : 0);
+
+  const roofOver = (b) => {
+    const cards = listOpen() && !isPhone() ? [...layer.el.querySelectorAll('.body > .thread')].map((c) => c.getBoundingClientRect()).filter((c) => c.height && c.left < b.right && c.right > b.left) : [];
+    const roof = Math.min(innerHeight, ...cards.map((c) => c.top - 48));
+    return roof - b.height > 144 ? roof : innerHeight;
+  };
+  let wayRun = 0;
+  const toWords = (t, now, again = 0) => {
+    const my = ++wayRun, r = placed.get(t.threadId) || elementOf(t) || (MODE === 'server' ? blockOf(t) : null);
+    if (!r) return;
+
+    if (!again) emit('words', { id: t.threadId, at: r });
+    unfold(r);
+    const behavior = now || reduced() ? 'instant' : 'smooth', b = r.getBoundingClientRect(), at = r.startContainer || r;
+    if (!b.width && !b.height) return;
+    let y = 0, x = 0;
+    for (let el = at.nodeType === 1 && at !== r ? at : at.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      const s = getComputedStyle(el), own = (o, full, seen) => /auto|scroll/.test(o) && full > seen + 1, down = own(s.overflowY, el.scrollHeight, el.clientHeight), side = own(s.overflowX, el.scrollWidth, el.clientWidth);
+      if (!down && !side) continue;
+      const e = el.getBoundingClientRect();
+
+      const top = e.top + (parseFloat(s.scrollPaddingTop) || 0), foot = e.bottom - (parseFloat(s.scrollPaddingBottom) || 0), roof = roofOver(b);
+      const dy = down ? reach(b.top - y, b.bottom - y, top, roof - top > b.height + 144 ? Math.min(foot, roof) : foot, el.scrollTop, el.scrollHeight - el.clientHeight, 8) : 0;
+      const dx = side ? reach(b.left - x, b.right - x, e.left, e.right, el.scrollLeft, el.scrollWidth - el.clientWidth, 8) : 0;
+      if (dy || dx) { el.scrollBy({ top: dy, left: dx, behavior }); y += dy; x += dx; }
+    }
+    const down = reach(b.top - y, b.bottom - y, 0, roofOver(b), scrollY, 1e9, 48);
+    if (down) window.scrollTo({ top: scrollY + down, behavior });
+
+    if (again > 2) return;
+    let last = -1, still = 0;
+    const t0 = performance.now(), stop = () => { if (my === wayRun) wayRun++; }, hands = ['wheel', 'touchmove', 'pointerdown'], off = () => hands.forEach((k) => window.removeEventListener(k, stop, true));
+    hands.forEach((k) => window.addEventListener(k, stop, { capture: true, passive: true }));
+    const look = () => {
+      if (my !== wayRun) { off(); return; }
+
+      const y1 = Math.round((placed.get(t.threadId) || r).getBoundingClientRect().top); still = y1 === last ? still + 1 : 0; last = y1;
+      if ((still < 10 || performance.now() - t0 < 450) && performance.now() - t0 < 4000) { requestAnimationFrame(look); return; }
+      off();
+      const r1 = placed.get(t.threadId) || r, b1 = r1.getBoundingClientRect();
+      if ((b1.width || b1.height) && (b1.bottom < 0 || b1.top > innerHeight - 24)) toWords(t, now, again + 1);
+    };
+    requestAnimationFrame(look);
+  };
+
+  const leaveList = () => {
+    const t = active ? threads.find((x) => x.threadId === active) : null;
+    closeLayer({ force: true, keep: true });
+    if (t) { toWords(t, true); flash(t); }
   };
   const deactivate = () => { if (!active) return; morph([active], () => { setActive(null); refreshList(); }); };
   const hit = (x, y) => {
@@ -1997,7 +2069,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       if (!got && !words) throw new Error('voice');
       const msg = { messageId: uid('m'), author: ME, body: words, role: 'user', at: new Date().toISOString(), ...(got ? { voice: got.voice } : {}) };
       t.messages.push(msg);
-      if (t.resolved) t.resolved = false;
+      setResolved(t, false);
       saveLocal();
       if (got && said) keepWords(t, msg, s, said);
       for (const ms of [4000, 10000, 20000, 95000]) setTimeout(pullAgent, ms);
@@ -2184,12 +2256,12 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
   const PAUSE_NEW = 800, TAIL = 600, HEAD = 1200, STAY = 700, STICK = 500, SURE = 120;
   const placer = (first, turn) => {
     const o = { cur: first, next: first, talking: false };
-    let under = null, came = -1e9, start = -1e9, end = -1e9, last = -1e9, from = 0, loud = 0, open = false, any = false;
+    let under = null, came = -1e9, start = -1e9, end = -1e9, last = -1e9, from = 0, loud = 0, open = false, any = false, picked = first;
     const same = (a, b) => a === b || !!(a && b && a.id === b.id);
     const go = (p) => { o.cur = o.next = p; open = false; turn(p, start, end); };
     o.hand = (t, p) => { if (!same(p, under)) { under = p; came = t; } };
 
-    o.take = (p) => { o.cur = o.next = p; open = false; };
+    o.take = (p) => { o.cur = o.next = under = picked = p; open = false; };
     o.voice = (t, on) => {
       if (on) {
         if (t - last > 200) { from = t; loud = 0; }
@@ -2197,12 +2269,14 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
         if (!o.talking && loud >= SURE && t - from <= loud * 2.5) {
           const fresh = !any || from - end >= PAUSE_NEW;
           o.talking = true; start = from;
-          if (!any) { any = true; const p = o.next || under; go(p); open = !p || came >= start; }
+
+          if (!any) { any = true; const kept = !!picked && same(picked, o.next); go(kept ? picked : under || o.next); open = !kept || came >= start; }
           else { open = fresh; if (fresh && !under && !same(o.next, o.cur)) go(o.next); }
         }
       } else if (o.talking && t - last >= PAUSE_MS) { o.talking = false; end = last; open = false; }
       if (o.talking && open) {
-        if (under && !same(under, o.cur) && came >= end - TAIL && came <= start + HEAD && t - came >= STAY) go(under);
+
+        if (under && !same(under, o.cur) && came >= end - TAIL && came <= start + HEAD && t - came >= STAY) { const before = came < start; go(under); open = before; }
         else if (t > start + HEAD + STAY) open = false;
       }
       if (!o.talking && t - last >= PAUSE_NEW && under && came >= end - TAIL && t - came >= STICK) o.next = under;
@@ -2336,6 +2410,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
 
   const SVGNS = 'http://www.w3.org/2000/svg';
   const sv = (tag, attrs, into) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (into) into.append(e); return e; };
+
+  const LAP = 0.75;
   const F2 = (x) => x.toFixed(2), mixOf = (a, b, k) => a + (b - a) * k;
 
   const springTo = (o, k, to, dt, w, z) => { const v = 'v' + k; o[v] = (o[v] || 0) + (-2 * z * w * (o[v] || 0) - w * w * (o[k] - to)) * dt; o[k] += o[v] * dt; };
@@ -2471,7 +2547,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
         if (waves.length) take(q.l - 10, q.t - 10, q.r + 10, q.b + 10);
       }
       edge.setAttribute('d', path);
-      cut.setAttribute('d', `M-20 -20H${innerWidth + 20}V${innerHeight + 20}H-20Z` + lines.map((q) => `M${F2(q.l)} ${F2(q.t)}H${F2(q.r)}V${F2(q.b)}H${F2(q.l)}Z`).join(''));
+      cut.setAttribute('d', `M-20 -20H${innerWidth + 20}V${innerHeight + 20}H-20Z` + lines.map((q) => `M${F2(q.l + LAP)} ${F2(q.t + LAP)}H${F2(q.r - LAP)}V${F2(q.b - LAP)}H${F2(q.l + LAP)}Z`).join(''));
       goo.setAttribute('x', F2(zone.l - 24)); goo.setAttribute('y', F2(zone.t - 24)); goo.setAttribute('width', F2(zone.r - zone.l + 48)); goo.setAttribute('height', F2(zone.b - zone.t + 48));
       ball.setAttribute('cx', F2(o.x)); ball.setAttribute('cy', F2(o.y)); ball.setAttribute('r', F2(Math.max(0, o.r)));
       for (const u of talk) if (u.box) { u.p.setAttribute('d', pillOf(u.x, u.y, u.w, u.h, 17)); for (const w of u.list) if (!w.gone) { const x = u.ax + PX + w.x, y = u.ay + PY + w.y; word(w, x, y, 1, clamp(Math.min((T - u.t0) / 0.12, (u.x + u.w - (x + w.wide)) / 8, (u.y + u.h - (y + LH)) / 5 + 0.4), 0, 1)); } }
@@ -2889,7 +2965,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       if (t.resolved && made.side !== 'agent') t.resolved = false;
       emit('change', { threads: window.hzComments() });
     } else {
-      if (t.resolved) t.resolved = false;
+      setResolved(t, false);
       const p = replyPen(t); p.put(text); p.done();
     }
     replyDrafts.delete(t.threadId); openReplies.delete(t.threadId); if (MODE === 'server') keepReplies();
@@ -2954,7 +3030,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       catch (e) { const now = current(t, msg).mm || msg; now.body = was; if (wasEdited) now.edited = wasEdited; else delete now.edited; say(W.failed); }
       refreshList(); refreshCard(); emit('change', { threads: window.hzComments() });
     };
-    const ed = { t, changed: () => wrap.isConnected && !!ta.value.trim() && ta.value.trim() !== (m.body || '').trim(), keep: () => { editing = null; const msg = current(t, m).mm || m; msg.body = ta.value.trim(); msg.edited = new Date().toISOString(); if (MODE !== 'server') saveLocal(); else serverCall(server.edit, msg.messageId, { text: msg.body }).catch(() => say(W.failed)); } };
+    const ed = { t, m, changed: () => wrap.isConnected && !!ta.value.trim() && ta.value.trim() !== (m.body || '').trim(), keep: () => { editing = null; const msg = current(t, m).mm || m; msg.body = ta.value.trim(); msg.edited = new Date().toISOString(); if (MODE !== 'server') saveLocal(); else serverCall(server.edit, msg.messageId, { text: msg.body }).catch(() => say(W.failed)); } };
     editing = ed;
     ta.addEventListener('input', grow);
     ta.addEventListener('keydown', (e) => {
@@ -3008,7 +3084,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
         emit('change', { threads: window.hzComments() });
       }
     } else {
-      t.resolved = !t.resolved;
+      setResolved(t, !t.resolved);
       saveLocal();
     }
 
@@ -3033,7 +3109,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       emit('change', { threads: window.hzComments() });
       return;
     }
-    t.resolved = false; saveLocal(); mark(); count(); refreshList();
+    setResolved(t, false); saveLocal(); mark(); count(); refreshList();
   };
 
   const agentDone = (t) => !t.resolved && !!(t.agent && t.agent.state === 'done');
@@ -3089,16 +3165,6 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       holder.scrollTop = holder.scrollHeight;
     }
     if (layer.position) layer.position();
-  };
-  const reveal = (t) => {
-    const r = placed.get(t.threadId) || elementOf(t) || (MODE === 'server' ? blockOf(t) : null);
-    if (!r) return;
-    setActive(t.threadId);
-    if (isPhone() && listOpen()) closeLayer({ force: true, keepActive: true, keep: true, swap: true });
-    const box = r.getBoundingClientRect();
-    const target = scrollY + box.top - innerHeight * 0.32;
-    window.scrollTo({ top: Math.max(0, target), behavior: reduced() ? 'auto' : 'smooth' });
-    refreshList();
   };
 
   const dragToClose = (sheet) => {
@@ -3211,7 +3277,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       mark(); count(); refreshList(); emit('change', { threads: window.hzComments() });
       return;
     }
-    open.forEach((t) => { t.resolved = true; });
+    open.forEach((t) => setResolved(t, true));
     saveLocal(); mark(); count(); refreshList();
   };
 
@@ -3623,7 +3689,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
     const el = h('div', { class: phone ? 'sheet' : 'panel', role: 'dialog', tabindex: '-1', 'aria-label': W.comments, 'aria-modal': phone ? 'true' : 'false' },
       phone ? grabber() : null, head, listBody());
     if (active) el.classList.add('has-active');
-    const backdrop = phone ? h('div', { class: 'backdrop', onclick: () => closeLayer({ keep: true }) }) : null;
+    const backdrop = phone ? h('div', { class: 'backdrop', onclick: leaveList }) : null;
     openLayer({ kind: 'list', el, sheet: phone, backdrop, watch: (c) => { watched = c; }, beforeClose: () => { if (watched) watched.stop(); },
       onClose: () => { headGo = null; seenList = null; hovered = null; markSeen(null); count(); if (inDock) { more.remove(); turnDock(false); } if (listMore === more) listMore = null; } });
     paintGo();
@@ -3885,8 +3951,8 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       if (!ft) { if (made.has(t.threadId)) lost = true; continue; }
       const has = new Set((ft.messages || []).map((m) => m && m.messageId));
       if (!stub(ft) && t.messages.some((m) => made.has(m.messageId) && !has.has(m.messageId) && !(ft.gone || []).includes(m.messageId) && !(pen && pen.m === m && !pen.saved))) lost = true;
+      if (!stub(ft) && !stub(t) && (turnedLater(t, ft) || t.messages.some((m) => !(pen && pen.m === m) && (ft.messages || []).some((x) => x && x.messageId === m.messageId && isLater(m, x))))) lost = true;
     }
-    if (lost) postState(stateBody()).catch(() => {});
     for (const ft of file.threads) {
       const t = byId.get(ft && ft.threadId);
       if (!t) { if (ft && ft.threadId && Array.isArray(ft.messages) && !had.has(ft.threadId)) { threads.push(ft); changed = true; } continue; }
@@ -3897,11 +3963,18 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       const have = new Set([...t.messages.map((m) => m.messageId), ...(t.gone || [])]);
       for (const m of ft.messages || []) if (m && m.messageId && !have.has(m.messageId) && (m.role === 'agent' || !had.has(m.messageId))) { t.messages.push(m); fresh.push(m.messageId); changed = true; }
       for (const m of ft.messages || []) {
+        const x = m && t.messages.find((y) => y.messageId === m.messageId);
+        if (x && (isLater(m, x) || (m.role === 'agent' && m.body !== x.body)) && !(pen && pen.m === x) && !(editing && editing.m === x)) { takeWords(x, m); changed = true; }
+      }
+      if (turnedLater(ft, t)) { t.resolved = !!ft.resolved; t.turned = ft.turned; changed = true; }
+      for (const m of ft.messages || []) {
         const v = m && m.voice, mine = v && t.messages.find((x) => x.messageId === m.messageId);
         if (mine && mine.voice && mine.voice.state !== v.state && /^(pending|uploading)$/.test(mine.voice.state)) { mine.voice.state = v.state; if (m.body && !mine.body) mine.body = m.body; liveWords.delete(m.messageId); changed = true; }
       }
       if (ft.agent && (!t.agent || String(ft.agent.at || '') > String(t.agent.at || ''))) { t.agent = ft.agent; changed = true; }
     }
+
+    if (lost) postState(stateBody()).catch(() => {});
     if (!changed) return;
     for (const t of threads) t.messages.sort((a, b) => msOf(a) - msOf(b));
     noteHad();
@@ -3979,7 +4052,7 @@ html.kkc-aside body { margin-right: var(--kkc-aside, 0px) !important; transition
       return Object.assign({}, tune);
     },
 
-    thread: (id) => { const t = threads.find((x) => x.threadId === String(id)); if (t) openThread(t); return !!t; },
+    thread: (id) => { const t = threads.find((x) => x.threadId === String(id)); if (t) { openThread(t); toWords(t); } return !!t; },
     close: () => { cutOff(); return closeLayer({ force: true, keep: true }); },
     refresh: () => { buildIndex(); mark(); count(); refreshList(); },
     hide: () => setHidden(true),
