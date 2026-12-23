@@ -11,6 +11,7 @@ import { PopoverEngine } from './PopoverEngine'
 import { RepeatPopover } from './RepeatPopover'
 import { store } from '../store'
 import { MONTH_NAMES, periodLabel, type VerticalScale } from '../lib/periods'
+import { closeCommentList, commentKit, openCommentCount, openCommentList } from '../lib/commentKit'
 import type { RepeatRule } from '../lib/api'
 import { SchedulePopover } from './SchedulePopover'
 import { fallthrough, valueOf } from '../bind'
@@ -51,14 +52,11 @@ export const GoalDetailEditor = tracked(function GoalDetailEditor(raw: Props & R
     ...attrs
   } = withDefaults(raw, DEFAULTS)
   const s = useSetup({ id, title, done, tags, vertical, periodKey, anchorDate, repeat, inline, onAddSubgoal }, (props) => {
-    const commentCount = computed(() => store.unresolvedCommentCount('goal', props.id))
-    const commentsOpenHere = computed(() => {
-      const c = store.state.comments
-      return c.open && c.targetType === 'goal' && c.targetId === props.id
-    })
+    const commentCount = computed(() => openCommentCount(`goal/${props.id}`))
+    const commentsOpenHere = computed(() => commentKit.list && commentKit.target === `goal/${props.id}`)
     function onToggleComments() {
-      if (commentsOpenHere.value) store.closeCommentsPanel()
-      else store.openCommentsPanel('goal', props.id)
+      if (commentsOpenHere.value) closeCommentList()
+      else openCommentList()
     }
 
     const scheduleLabel = computed(() => {

@@ -139,8 +139,8 @@ def test_a_goal_with_steps_has_the_same_menu_and_repeat_is_live(ui_f2: UiSession
 
 
 def test_an_open_goal_keeps_tags_between_move_and_delete(ui_f2: UiSession) -> None:
-    """The open card shows its date, its comments and the agent in its facts line, so its menu adds only its tags: after
-    Move, before Delete, with a line of its own."""
+    """The open card shows its date and the agent in its facts line, so its menu adds a comment on the whole goal, first, and
+    its tags: after Move, before Delete, with a line of their own."""
     page = ui_f2.page
     page.wait_for_selector('[data-goal-id="SYNORD01"]')
     activate_column(page, "week")
@@ -148,9 +148,9 @@ def test_an_open_goal_keeps_tags_between_move_and_delete(ui_f2: UiSession) -> No
     page.click('[data-goal-id="SYNORD01"].goal-card--detail-open [data-role="goal-actions-trigger"]')
     page.wait_for_selector(MENU)
     assert _groups(page) == [
-        RESCHEDULE, MOVE, {"name": "tags", "heading": None, "items": ["Tags…"], "line": True}, DELETE,
+        {"name": "comment", "heading": None, "items": ["Comment"], "line": False}, {**RESCHEDULE, "line": True}, MOVE,
+        {"name": "tags", "heading": None, "items": ["Tags…"], "line": True}, DELETE,
     ]
-    assert page.locator(f'{MENU} [data-menu-item="comment"]').count() == 0
 
 
 def test_delete_shows_its_red(ui_f2: UiSession) -> None:

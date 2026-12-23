@@ -42,6 +42,12 @@ POST must not double-post the comment. `set_resolved` takes no `client_token` at
 call lands on the same final state, never a duplicate row), so there is nothing here for a
 replay ledger to protect against — the same reasoning `core.docs.py`'s own module docstring
 gives for why `doc_link`/`doc_unlink` need no idempotency machinery of their own.
+
+**The comment kit's additions (`021_comment_kit.sql`).** A deleted thread or message is left
+out of every read here (`core/comment_edits.py` deletes, edits, and puts in a record's words).
+A message may be a voice record (`core/comment_voice.py`): its body may then be '' until the
+words come, and only then. An agent's message may say which agent wrote it (`agent_name`, from
+the MCP client's name); a person's never does.
 """
 
 from __future__ import annotations
@@ -52,15 +58,23 @@ from datetime import datetime as _datetime
 
 import psycopg
 
-from verticals.core import idem
+from verticals.core import comment_voice, idem
 from verticals.core.errors import NotFound, ValidationError
 from verticals.core.field_rules import (
     generate_id as _generate_id,
+    is_control as _is_control,
     optional_str as _optional_str,
     require_str as _require_str,
     validate_owner as _validate_owner,
 )
-from verticals.models import CommentAnchor, CommentMessage, CommentTarget, CommentThread, UnresolvedThread
+from verticals.models import (
+    CommentAnchor,
+    CommentMessage,
+    CommentTarget,
+    CommentThread,
+    CommentVoice,
+    UnresolvedThread,
+)
 
 # --- bounds ----------------------------------------------------------------------------------
 
@@ -78,6 +92,9 @@ MAX_ANCHOR_SUFFIX_CHARS = 256
 
 AUTHORS: frozenset[str] = frozenset({"human", "agent"})
 
+# An agent's name as a reader sees it beside its words ("Claude", "Codex", or what its MCP client calls itself).
+MAX_AGENT_NAME_CHARS = 40
+
 _ID_MAX_ATTEMPTS = 3  # IR-05's own budget, mirrored from core/docs.py's _ID_MAX_ATTEMPTS
 
 _THREAD_COLUMNS = (
@@ -87,20 +104,28 @@ _THREAD_COLUMNS_QUALIFIED = (
     "ct.id, ct.owner, ct.goal_id, ct.doc_id, ct.anchor_quote, ct.anchor_prefix, ct.anchor_suffix, "
     "ct.resolved_at, ct.created_at"
 )
-_MESSAGE_COLUMNS = "id, author, body, created_at"
+# Public with `message_from_row` below: `core/comment_edits.py` returns a changed message in the same shape.
+MESSAGE_COLUMNS = (
+    "id, author, body, created_at, edited_at, agent_name, voice_id, voice_type, voice_dur, voice_state"
+)
 
 
 # --- validation (refuse, never silently correct — house style) ---------------------------------
 
 
-def validate_message_body(value: object) -> str:
+def validate_message_body(value: object, *, voice: bool = False) -> str:
     """Non-blank after strip (the same emptiness test `core.field_rules.validate_title` applies
     to a title), at most `MAX_MESSAGE_BODY_BYTES` of UTF-8 — but, unlike a title, the STORED
     value is never stripped: a message is free text the same way a goal's `body` is
     (`core.field_rules.validate_body`'s own stance), and trimming a caller's own whitespace
-    would be a silent correction this codebase's own §10-D2 rule refuses to make."""
+    would be a silent correction this codebase's own §10-D2 rule refuses to make.
+
+    `voice`: the message is a voice record, whose body may be exactly '' until its words come
+    (`021_comment_kit.sql`); whitespace alone is still refused, as for any other message."""
     if not isinstance(value, str):
         raise ValidationError("body must be a string", field="body")
+    if voice and value == "":
+        return value
     if not value.strip():
         raise ValidationError("body must be non-blank after strip", field="body")
     size = len(value.encode("utf-8"))
@@ -119,6 +144,27 @@ def validate_author(value: object) -> str:
     if not isinstance(value, str) or value not in AUTHORS:
         raise ValidationError(f"author must be one of {sorted(AUTHORS)}, got {value!r}", field="author")
     return value
+
+
+def validate_agent_name(value: object, *, author: str) -> str | None:
+    """Which agent wrote an `author='agent'` message, or `None`. Like `author` it is the
+    transport's to say (`mcp/comments.py` takes it from the MCP client's own name), so a person's
+    message never carries one: refused, not dropped. One line, no control characters, at most
+    `MAX_AGENT_NAME_CHARS` after strip."""
+    if value is None:
+        return None
+    if author != "agent":
+        raise ValidationError("agent_name belongs to an agent's message only", field="agent_name")
+    if not isinstance(value, str) or not value.strip():
+        raise ValidationError("agent_name must be a non-blank string or null", field="agent_name")
+    name = value.strip()
+    if len(name) > MAX_AGENT_NAME_CHARS or any(_is_control(ch) for ch in name):
+        raise ValidationError(
+            f"agent_name must be one line of at most {MAX_AGENT_NAME_CHARS} characters",
+            field="agent_name",
+            maximum=MAX_AGENT_NAME_CHARS,
+        )
+    return name
 
 
 def validate_anchor(value: object) -> tuple[str | None, str | None, str | None]:
@@ -177,6 +223,19 @@ def _build_anchor(quote: str | None, prefix: str | None, suffix: str | None) -> 
     return CommentAnchor(quote=quote, prefix=prefix or "", suffix=suffix or "")
 
 
+def message_from_row(row: tuple) -> CommentMessage:
+    """One `MESSAGE_COLUMNS` row as a `CommentMessage`; a voice record when the row names one."""
+    mid, author, body, created_at, edited_at, agent_name, voice_id, voice_type, voice_dur, voice_state = row
+    voice = (
+        CommentVoice(id=voice_id, type=voice_type, dur=float(voice_dur or 0.0), state=voice_state)
+        if voice_id is not None else None
+    )
+    return CommentMessage(
+        id=mid, author=author, body=body, created_at=created_at,
+        edited_at=edited_at, agent_name=agent_name, voice=voice,
+    )
+
+
 def _build_thread(row: tuple, *, messages: tuple[CommentMessage, ...]) -> CommentThread:
     id_, owner, goal_id, doc_id, quote, prefix, suffix, resolved_at, created_at = row
     return CommentThread(
@@ -210,25 +269,49 @@ def _doc_exists(conn: psycopg.Connection, *, owner: str, doc_id: str) -> bool:
 
 
 def _insert_message(
-    conn: psycopg.Connection, *, owner: str, thread_id: str, author: str, body: str
+    conn: psycopg.Connection,
+    *,
+    owner: str,
+    thread_id: str,
+    author: str,
+    body: str,
+    agent_name: str | None = None,
+    voice: tuple[str, str, float] | None = None,
 ) -> CommentMessage:
     """Same collision-retry shape as every generated id in this codebase
     (`core.docs.create`/`core.goals.create`), even though a fresh `thread_id` has zero existing
     messages to collide with in practice — the loop costs nothing and keeps every id-minting
-    call site in this module identical rather than special-casing "the first message is safe"."""
+    call site in this module identical rather than special-casing "the first message is safe".
+
+    A voice record (`voice` = id, type, dur, already validated) starts 'pending'. Its id is minted
+    by the server and never collides in practice; one that did would be a clean refusal here, not
+    the unique index's raw error (`comment_messages_voice_id`, 021)."""
+    voice_id, voice_type, voice_dur = voice if voice is not None else (None, None, None)
+    if voice_id is not None and conn.execute(
+        "SELECT 1 FROM comment_messages WHERE owner = %(owner)s AND voice_id = %(voice_id)s",
+        {"owner": owner, "voice_id": voice_id},
+    ).fetchone() is not None:
+        raise ValidationError(f"voice record {voice_id!r} already belongs to a message", field="voice")
     for _ in range(_ID_MAX_ATTEMPTS):
         new_id = _generate_id()
         row = conn.execute(
             f"""
-            INSERT INTO comment_messages (thread_id, id, owner, author, body, created_at)
-            VALUES (%(thread_id)s, %(id)s, %(owner)s, %(author)s, %(body)s, clock_timestamp())
+            INSERT INTO comment_messages
+                   (thread_id, id, owner, author, body, created_at, agent_name,
+                    voice_id, voice_type, voice_dur, voice_state)
+            VALUES (%(thread_id)s, %(id)s, %(owner)s, %(author)s, %(body)s, clock_timestamp(), %(agent_name)s,
+                    %(voice_id)s, %(voice_type)s, %(voice_dur)s, %(voice_state)s)
             ON CONFLICT (thread_id, id) DO NOTHING
-            RETURNING {_MESSAGE_COLUMNS}
+            RETURNING {MESSAGE_COLUMNS}
             """,
-            {"thread_id": thread_id, "id": new_id, "owner": owner, "author": author, "body": body},
+            {
+                "thread_id": thread_id, "id": new_id, "owner": owner, "author": author, "body": body,
+                "agent_name": agent_name, "voice_id": voice_id, "voice_type": voice_type,
+                "voice_dur": voice_dur, "voice_state": "pending" if voice_id is not None else None,
+            },
         ).fetchone()
         if row is not None:
-            return CommentMessage(id=row[0], author=row[1], body=row[2], created_at=row[3])
+            return message_from_row(row)
     raise ValidationError(
         f"could not generate a unique message id after {_ID_MAX_ATTEMPTS} attempts", field="id"
     )
@@ -236,11 +319,11 @@ def _insert_message(
 
 def _messages_for_thread(conn: psycopg.Connection, *, owner: str, thread_id: str) -> tuple[CommentMessage, ...]:
     rows = conn.execute(
-        f"SELECT {_MESSAGE_COLUMNS} FROM comment_messages"
-        " WHERE owner = %(owner)s AND thread_id = %(id)s ORDER BY created_at",
+        f"SELECT {MESSAGE_COLUMNS} FROM comment_messages"
+        " WHERE owner = %(owner)s AND thread_id = %(id)s AND deleted_at IS NULL ORDER BY created_at",
         {"owner": owner, "id": thread_id},
     ).fetchall()
-    return tuple(CommentMessage(id=r[0], author=r[1], body=r[2], created_at=r[3]) for r in rows)
+    return tuple(message_from_row(r) for r in rows)
 
 
 def _attach_messages(
@@ -248,18 +331,18 @@ def _attach_messages(
 ) -> tuple[CommentThread, ...]:
     """Two statements total for a whole list read, not N+1 — every thread's messages in one
     `thread_id = ANY(...)` query, grouped in Python, the same shape `core.docs.py::goal()`'s own
-    ancestor subquery avoids a per-row round trip for."""
+    ancestor subquery avoids a per-row round trip for. Deleted messages are left out (021)."""
     if not thread_rows:
         return ()
     thread_ids = [r[0] for r in thread_rows]
     rows = conn.execute(
-        f"SELECT thread_id, {_MESSAGE_COLUMNS} FROM comment_messages"
-        " WHERE owner = %(owner)s AND thread_id = ANY(%(ids)s) ORDER BY created_at",
+        f"SELECT thread_id, {MESSAGE_COLUMNS} FROM comment_messages"
+        " WHERE owner = %(owner)s AND thread_id = ANY(%(ids)s) AND deleted_at IS NULL ORDER BY created_at",
         {"owner": owner, "ids": thread_ids},
     ).fetchall()
     by_thread: dict[str, list[CommentMessage]] = {tid: [] for tid in thread_ids}
-    for thread_id, mid, author, body, created_at in rows:
-        by_thread[thread_id].append(CommentMessage(id=mid, author=author, body=body, created_at=created_at))
+    for row in rows:
+        by_thread[row[0]].append(message_from_row(row[1:]))
     return tuple(_build_thread(row, messages=tuple(by_thread[row[0]])) for row in thread_rows)
 
 
@@ -273,12 +356,23 @@ def _attach_messages(
 
 
 def _message_response(m: CommentMessage) -> dict:
-    return {"id": m.id, "author": m.author, "body": m.body, "created_at": m.created_at.isoformat()}
+    out: dict = {"id": m.id, "author": m.author, "body": m.body, "created_at": m.created_at.isoformat()}
+    # Only what is set, so an entry for a plain message is the same bytes it was before 021.
+    if m.agent_name is not None:
+        out["agent_name"] = m.agent_name
+    if m.voice is not None:
+        out["voice"] = {"id": m.voice.id, "type": m.voice.type, "dur": m.voice.dur, "state": m.voice.state}
+    return out
 
 
 def _message_from_response(d: Mapping[str, object]) -> CommentMessage:
+    """The inverse of `_message_response`, and of the entries written before 021 (no
+    `agent_name`, no `voice`): a fresh message is never edited, so `edited_at` is not kept."""
+    voice = d.get("voice")
     return CommentMessage(
-        id=d["id"], author=d["author"], body=d["body"], created_at=_datetime.fromisoformat(d["created_at"])
+        id=d["id"], author=d["author"], body=d["body"], created_at=_datetime.fromisoformat(d["created_at"]),
+        agent_name=d.get("agent_name"),
+        voice=CommentVoice(id=voice["id"], type=voice["type"], dur=voice["dur"], state=voice["state"]) if voice else None,
     )
 
 
@@ -332,11 +426,14 @@ def create_thread(
     author: str,
     anchor: Mapping[str, object] | None = None,
     client_token: str | None = None,
+    agent_name: str | None = None,
+    voice: Mapping[str, object] | None = None,
 ) -> ThreadCreated:
     """A new thread and its first message, in one transaction (mirroring
     `core.docs.create`'s "one doc, revision 1, in one transaction"). Exactly one of
     `goal_id`/`doc_id`; the named target must exist for this owner (module docstring: FK gives
-    integrity, this gives a clean `NotFound`)."""
+    integrity, this gives a clean `NotFound`). `agent_name` and `voice`: see
+    `validate_agent_name` and `core.comment_voice.validate_voice`."""
     owner = _validate_owner(owner)
     if (goal_id is None) == (doc_id is None):
         raise ValidationError(
@@ -345,18 +442,24 @@ def create_thread(
         )
     goal_id = _optional_str(goal_id, "goal_id")
     doc_id = _optional_str(doc_id, "doc_id")
-    body = validate_message_body(body)
+    record = comment_voice.validate_voice(voice)
+    body = validate_message_body(body, voice=record is not None)
     author = validate_author(author)
+    agent_name = validate_agent_name(agent_name, author=author)
     quote, prefix, suffix = validate_anchor(anchor)
 
     digest = None
     if client_token is not None:
-        digest = idem.digest(
-            {
-                "owner": owner, "goal_id": goal_id, "doc_id": doc_id, "body": body, "author": author,
-                "anchor_quote": quote, "anchor_prefix": prefix, "anchor_suffix": suffix,
-            }
-        )
+        request: dict[str, object] = {
+            "owner": owner, "goal_id": goal_id, "doc_id": doc_id, "body": body, "author": author,
+            "anchor_quote": quote, "anchor_prefix": prefix, "anchor_suffix": suffix,
+        }
+        # Only what is set: a retry across the upgrade to 021 must still match its first try.
+        if agent_name is not None:
+            request["agent_name"] = agent_name
+        if record is not None:
+            request["voice"] = list(record)
+        digest = idem.digest(request)
 
     with conn.transaction():
         if client_token is not None:
@@ -392,7 +495,9 @@ def create_thread(
                 f"could not generate a unique thread id after {_ID_MAX_ATTEMPTS} attempts", field="id"
             )
 
-        message = _insert_message(conn, owner=owner, thread_id=thread_row[0], author=author, body=body)
+        message = _insert_message(
+            conn, owner=owner, thread_id=thread_row[0], author=author, body=body, agent_name=agent_name, voice=record
+        )
         thread = _build_thread(thread_row, messages=(message,))
 
         if client_token is not None:
@@ -418,19 +523,36 @@ def add_message(
     body: str,
     author: str,
     client_token: str | None = None,
+    agent_name: str | None = None,
+    voice: Mapping[str, object] | None = None,
+    reopen: bool = False,
 ) -> MessageAdded:
     """A reply into an existing thread — resolved or not; v1 carries no rule against replying to
     a resolved thread (docs/COMMENTS_SPEC.md names no such restriction, and re-opening a
     conversation by replying is a legitimate use the UI's own resolve/unresolve toggle already
-    covers explicitly)."""
+    covers explicitly). A deleted thread takes no reply: it is `NotFound`, as for every read.
+
+    `reopen`: the reply also reopens the thread when it is resolved — the comment kit's rule for a
+    person's reply (`api/routes_kit.py`); every other caller keeps the thread as it stands."""
     owner = _validate_owner(owner)
     thread_id = _require_str(thread_id, "thread_id")
-    body = validate_message_body(body)
+    record = comment_voice.validate_voice(voice)
+    body = validate_message_body(body, voice=record is not None)
     author = validate_author(author)
+    agent_name = validate_agent_name(agent_name, author=author)
+    if not isinstance(reopen, bool):
+        raise ValidationError("reopen must be a boolean", field="reopen")
 
     digest = None
     if client_token is not None:
-        digest = idem.digest({"owner": owner, "thread_id": thread_id, "body": body, "author": author})
+        request: dict[str, object] = {"owner": owner, "thread_id": thread_id, "body": body, "author": author}
+        if agent_name is not None:
+            request["agent_name"] = agent_name
+        if record is not None:
+            request["voice"] = list(record)
+        if reopen:
+            request["reopen"] = True
+        digest = idem.digest(request)
 
     with conn.transaction():
         if client_token is not None:
@@ -439,13 +561,22 @@ def add_message(
                 return MessageAdded(message=_message_from_response(reservation.response), replayed=True)
 
         exists = conn.execute(
-            "SELECT 1 FROM comment_threads WHERE owner = %(owner)s AND id = %(id)s FOR UPDATE",
+            "SELECT 1 FROM comment_threads"
+            " WHERE owner = %(owner)s AND id = %(id)s AND deleted_at IS NULL FOR UPDATE",
             {"owner": owner, "id": thread_id},
         ).fetchone()
         if exists is None:
             raise NotFound(f"no comment thread {thread_id!r} for owner {owner!r}", id=thread_id, owner=owner)
 
-        message = _insert_message(conn, owner=owner, thread_id=thread_id, author=author, body=body)
+        message = _insert_message(
+            conn, owner=owner, thread_id=thread_id, author=author, body=body, agent_name=agent_name, voice=record
+        )
+        if reopen:
+            conn.execute(
+                "UPDATE comment_threads SET resolved_at = NULL"
+                " WHERE owner = %(owner)s AND id = %(id)s AND resolved_at IS NOT NULL",
+                {"owner": owner, "id": thread_id},
+            )
 
         if client_token is not None:
             idem.complete(conn, owner=owner, client_token=client_token, response=_message_response(message))
@@ -471,7 +602,7 @@ def set_resolved(conn: psycopg.Connection, *, owner: str, thread_id: str, resolv
             f"""
             UPDATE comment_threads
                SET resolved_at = CASE WHEN %(resolved)s THEN clock_timestamp() ELSE NULL END
-             WHERE owner = %(owner)s AND id = %(id)s
+             WHERE owner = %(owner)s AND id = %(id)s AND deleted_at IS NULL
             RETURNING {_THREAD_COLUMNS}
             """,
             {"resolved": resolved, "owner": owner, "id": thread_id},
@@ -483,7 +614,22 @@ def set_resolved(conn: psycopg.Connection, *, owner: str, thread_id: str, resolv
     return _build_thread(row, messages=messages)
 
 
-# --- list reads --------------------------------------------------------------------------------
+# --- reads ---------------------------------------------------------------------------------------
+
+
+def get_thread(conn: psycopg.Connection, *, owner: str, thread_id: str) -> CommentThread:
+    """One thread with its messages, oldest first — `NotFound` when it is unknown, another
+    owner's, or deleted (the same three cases every other read here cannot tell apart)."""
+    owner = _validate_owner(owner)
+    thread_id = _require_str(thread_id, "thread_id")
+    row = conn.execute(
+        f"SELECT {_THREAD_COLUMNS} FROM comment_threads"
+        " WHERE owner = %(owner)s AND id = %(id)s AND deleted_at IS NULL",
+        {"owner": owner, "id": thread_id},
+    ).fetchone()
+    if row is None:
+        raise NotFound(f"no comment thread {thread_id!r} for owner {owner!r}", id=thread_id, owner=owner)
+    return _build_thread(row, messages=_messages_for_thread(conn, owner=owner, thread_id=thread_id))
 
 
 def list_for_goal(conn: psycopg.Connection, *, owner: str, goal_id: str) -> tuple[CommentThread, ...]:
@@ -496,7 +642,7 @@ def list_for_goal(conn: psycopg.Connection, *, owner: str, goal_id: str) -> tupl
         raise NotFound(f"no goal {goal_id!r} for owner {owner!r}", id=goal_id, owner=owner)
     thread_rows = conn.execute(
         f"SELECT {_THREAD_COLUMNS} FROM comment_threads"
-        " WHERE owner = %(owner)s AND goal_id = %(id)s ORDER BY created_at",
+        " WHERE owner = %(owner)s AND goal_id = %(id)s AND deleted_at IS NULL ORDER BY created_at",
         {"owner": owner, "id": goal_id},
     ).fetchall()
     return _attach_messages(conn, owner=owner, thread_rows=thread_rows)
@@ -510,7 +656,7 @@ def list_for_doc(conn: psycopg.Connection, *, owner: str, doc_id: str) -> tuple[
         raise NotFound(f"no doc {doc_id!r} for owner {owner!r}", id=doc_id, owner=owner)
     thread_rows = conn.execute(
         f"SELECT {_THREAD_COLUMNS} FROM comment_threads"
-        " WHERE owner = %(owner)s AND doc_id = %(id)s ORDER BY created_at",
+        " WHERE owner = %(owner)s AND doc_id = %(id)s AND deleted_at IS NULL ORDER BY created_at",
         {"owner": owner, "id": doc_id},
     ).fetchall()
     return _attach_messages(conn, owner=owner, thread_rows=thread_rows)
@@ -530,7 +676,7 @@ def list_unresolved(conn: psycopg.Connection, *, owner: str) -> tuple[Unresolved
           FROM comment_threads ct
           LEFT JOIN goals g ON g.id = ct.goal_id AND g.owner = ct.owner
           LEFT JOIN docs d  ON d.id = ct.doc_id  AND d.owner = ct.owner
-         WHERE ct.owner = %(owner)s AND ct.resolved_at IS NULL
+         WHERE ct.owner = %(owner)s AND ct.resolved_at IS NULL AND ct.deleted_at IS NULL
          ORDER BY ct.created_at
         """,
         {"owner": owner},

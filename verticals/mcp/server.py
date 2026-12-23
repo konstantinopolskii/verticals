@@ -122,6 +122,15 @@ def _session_of(ctx: ServerRequestContext) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def _client_name(ctx: ServerRequestContext) -> str | None:
+    """The name the agent's MCP client gave for itself (`clientInfo.name`: in the `initialize` handshake, or in each
+    request's envelope on the newer protocol, which the SDK folds into the same `client_params`), or `None`. A comment
+    says which agent wrote it from this (`mcp/comments.py`)."""
+    params = getattr(getattr(ctx, "session", None), "client_params", None)
+    name = getattr(getattr(params, "client_info", None), "name", None)
+    return name if isinstance(name, str) and name else None
+
+
 def create_server(cfg: config.Config, answers: AnswerStore | None = None) -> Server:
     """Build the one `Server` instance both transports share — constructor-kwarg handler
     registration, not decorators (the installed `mcp==2.0.0` shape, confirmed by introspecting
@@ -145,6 +154,7 @@ def create_server(cfg: config.Config, answers: AnswerStore | None = None) -> Ser
     ) -> types.CallToolResult:
         pool: ConnectionPool = ctx.lifespan_context
         answer = answers.current(_session_of(ctx))
+        client_name = _client_name(ctx)
 
         def _run() -> types.CallToolResult:
             # IR-02: one connection, one transaction per invocation — `core/`'s own mutators
@@ -154,7 +164,8 @@ def create_server(cfg: config.Config, answers: AnswerStore | None = None) -> Ser
             record: list[dict] | None = [] if answer else None
             with pool.connection() as conn:
                 result = tools.call_tool(
-                    conn, owner=owner, name=params.name, arguments=params.arguments, gateway_url=gateway_url, record=record
+                    conn, owner=owner, name=params.name, arguments=params.arguments, gateway_url=gateway_url, record=record,
+                    client_name=client_name,
                 )
             # Kept only once the transaction has committed: the record never claims a change the database does not have.
             for write in record or ():

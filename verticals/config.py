@@ -16,7 +16,7 @@ wants it.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
@@ -59,6 +59,12 @@ class Config:
     # CLIs whose MCP servers it asks which answer (today only "claude"; none by default, so a test never reaches one).
     sources_tick: float = _DEFAULT_SOURCES_TICK
     connections: tuple[str, ...] = ()
+    # Voice comments (`verticals/voice/`): the folder whose `voice/` keeps the records (empty: no voice), and the
+    # recogniser's address and key when the environment gives them — else `<data_dir>/stt.env`, read on each use, which
+    # is why those two are not checked here. Kept out of `repr`, so printing a config never shows them.
+    data_dir: str = ""
+    stt_url: str = field(default="", repr=False)
+    stt_key: str = field(default="", repr=False)
 
 
 def _require(name: str) -> str:
@@ -155,4 +161,7 @@ def load() -> Config:
         log_level=_optional("VERTICALS_LOG_LEVEL", _DEFAULT_LOG_LEVEL),
         sources_tick=sources_tick,
         connections=connections,
+        data_dir=_optional("VERTICALS_DATA_DIR", ""),
+        stt_url=_optional("VERTICALS_STT_URL", ""),
+        stt_key=_optional("VERTICALS_STT_KEY", ""),
     )

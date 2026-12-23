@@ -13,6 +13,7 @@ import { closeWindows, windows } from './windows'
 import { anyMenuOpen } from './cardLift'
 import { backspace as pickBackspace, escape as movingEscape, tab as pickTab } from './moving'
 import { picturesBackspace, picturesEscape } from './reportPictures'
+import { commentKit, fromKit } from './commentKit'
 
 const CARET_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']
 
@@ -89,6 +90,8 @@ export function fieldKeys(field: Field) {
     const target = event.target instanceof HTMLElement ? event.target : null
     if (event.key === '/' && boardKeyTarget(target)) return false // a goal's menu (GoalCard.tsx)
     if (target?.closest('a, input, textarea, select, button, [contenteditable="true"], [role="dialog"], [role="menu"]')) return false
+    // Words are selected for a comment and its field is open: what is typed next is the comment (lib/commentKit.ts).
+    if (commentKit.drafting) return false
     return !fieldHidden.value && !anyMenuOpen() && !store.state.drag.id && !store.state.drag.pending
   }
 
@@ -96,6 +99,8 @@ export function fieldKeys(field: Field) {
   function onWindowKeyDown(event: KeyboardEvent): void {
     if (keyboardHelpOpen.value) { event.stopImmediatePropagation(); return }
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+    // A key in a comment is the comment's: this listener catches it on its way down, before the comment kit sees it.
+    if (fromKit(event)) return
     if (isFieldToggle(event)) {
       event.preventDefault()
       event.stopImmediatePropagation()

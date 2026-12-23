@@ -8,9 +8,19 @@
   width: max-content;
   max-width: calc(100vw - 24px);
   transform: translate(-50%, calc(-1 * (var(--vt-field-height, 84px) - 84px + var(--vt-tags-lift, 0px))));
-  transition: transform var(--vt-dur-close) var(--vt-ease-large);
+  transition: transform var(--vt-dur-close) var(--vt-ease-large), opacity var(--vt-dur-fade) ease-out;
   font-family: var(--font-body);
   pointer-events: none;
+}
+/* In a window too narrow for both, an open comment or the list of them would cover the row's end: it waits out of the way
+   (lib/commentField.ts). A report's row is the longer one. */
+@media (max-width: 1020px) {
+  html[data-comment-card] .doc-check { opacity: 0; }
+  html[data-comment-card] .doc-check__pill { pointer-events: none; }
+}
+@media (max-width: 1320px) {
+  html[data-comment-card] .doc-check:has(.doc-check__send, .doc-check__improve) { opacity: 0; }
+  html[data-comment-card] .doc-check:has(.doc-check__send, .doc-check__improve) .doc-check__pill { pointer-events: none; }
 }
 .doc-check__row { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 8px; }
 /* The pill is the pill above the field the moving view already is: 36 px, 18 px corners, 15/20 at 500. */
