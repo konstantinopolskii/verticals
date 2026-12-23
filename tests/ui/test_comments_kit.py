@@ -235,6 +235,8 @@ def test_an_opened_thread_takes_the_field_and_a_reply_keeps_it_there(ui_agent: U
     page.keyboard.type("Both pass now")
     page.keyboard.press("Enter")
     _until(page, lambda: len(_kit_comments(session, f"goal/{goal}")) == 2)
+    # The server has the reply; the page has it once the answer is back, and Esc before that would let the thread go unanswered.
+    page.wait_for_function("() => window.kkComments.threads().some((t) => t.messages.length === 2)", timeout=10000)
     page.keyboard.press("Escape")
     expect(root).to_have_attribute("data-comment-field", "away")
     button = page.locator(KIT).get_by_role("button", name=re.compile(r"^Comments, \d+$"))
